@@ -1,0 +1,5 @@
+packages:
+  - "admin-app"
+  - "dignified-app"
+  - "tdi-app"
+  - "shared"
