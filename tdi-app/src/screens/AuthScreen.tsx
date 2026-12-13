@@ -1,12 +1,12 @@
-import { useState } from "react";
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { ActivityIndicator, Alert, Animated, Easing, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 WebBrowser.maybeCompleteAuthSession();
 
 export function AuthScreen({ configurationMissing = false }: { configurationMissing?: boolean }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [mode, setMode] = useState<"signin" | "signup">("signin");\n  const entrance = useRef(new Animated.Value(0)).current;\n  useEffect(() => {\n    Animated.timing(entrance, { toValue: 1, duration: 680, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();\n  }, [entrance]);
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [busy, setBusy] = useState(false);
   async function submit() {
     if (!email.trim() || password.length < 8) return Alert.alert("Check your details", "Enter a valid email and a password of at least 8 characters.");
@@ -50,7 +50,7 @@ export function AuthScreen({ configurationMissing = false }: { configurationMiss
     } catch (e) { Alert.alert("Could not send reset link", e instanceof Error ? e.message : "Please try again."); } finally { setBusy(false); }
   }
   if (configurationMissing) return <SafeAreaView style={s.page}><Text style={s.brand}>TDI</Text><Text style={s.title}>Setup needed</Text><Text style={s.copy}>Add the TDI Supabase URL and public publishable key to the app environment before testing authentication.</Text></SafeAreaView>;
-  return <SafeAreaView style={s.page}><KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.flex}><View style={s.content}>
+  return <SafeAreaView style={s.page}><KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={s.flex}><Animated.View style={[s.content, { opacity: entrance, transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
     <Text style={s.brand}>THE DIGNIFIED INSTITUTE</Text><Text style={s.eyebrow}>YOUR MOMENT. BEAUTIFULLY CAPTURED.</Text>
     <Text style={s.title}>{mode === "signin" ? "Welcome back" : "Create your account"}</Text><Text style={s.copy}>Book your photography session and keep every detail in one place.</Text>
     <Pressable disabled={busy} onPress={googleSignIn} style={s.google}><Text style={s.googleText}>G  Continue with Google</Text></Pressable>
@@ -62,6 +62,6 @@ export function AuthScreen({ configurationMissing = false }: { configurationMiss
     <Pressable onPress={submit} disabled={busy} style={[s.primary,busy&&s.disabled]}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.primaryText}>{mode==="signin"?"Sign in":"Create account"}</Text>}</Pressable>
     <Pressable onPress={()=>setMode(mode==="signin"?"signup":"signin")} disabled={busy}><Text style={s.switch}>{mode==="signin"?"New here? Create an account":"Already have an account? Sign in"}</Text></Pressable>
     <Text style={s.legal}>By continuing, you agree to our Terms of Service and Privacy Policy.</Text>
-  </View></KeyboardAvoidingView></SafeAreaView>;
+  </Animated.View></KeyboardAvoidingView></SafeAreaView>;
 }
-const s=StyleSheet.create({flex:{flex:1},page:{flex:1,backgroundColor:"#F7F7F5"},content:{flex:1,justifyContent:"center",paddingHorizontal:26,paddingVertical:36},brand:{color:"#17243D",fontSize:13,fontWeight:"800",letterSpacing:2},eyebrow:{color:"#A17A3D",fontSize:10,fontWeight:"700",letterSpacing:1.7,marginTop:34},title:{fontSize:32,fontWeight:"700",color:"#17243D",marginTop:12},copy:{fontSize:15,lineHeight:23,color:"#737985",marginTop:10,marginBottom:26},google:{height:54,borderWidth:1,borderColor:"#DADDE2",borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:"#FFF"},googleText:{fontSize:15,fontWeight:"600",color:"#202633"},or:{flexDirection:"row",alignItems:"center",gap:12,marginVertical:22},line:{flex:1,height:1,backgroundColor:"#E1E3E6"},orText:{fontSize:10,color:"#8A8F99",letterSpacing:1,fontWeight:"700"},input:{height:54,borderWidth:1,borderColor:"#E0E2E5",borderRadius:12,paddingHorizontal:15,backgroundColor:"#FFF",fontSize:15,marginBottom:12,color:"#17243D"},forgot:{textAlign:"right",color:"#9B743A",fontSize:13,fontWeight:"600",marginBottom:18,marginTop:2},primary:{height:54,borderRadius:12,backgroundColor:"#17243D",alignItems:"center",justifyContent:"center",marginTop:8},primaryText:{color:"#FFF",fontSize:15,fontWeight:"700"},disabled:{opacity:.6},switch:{textAlign:"center",color:"#9B743A",fontWeight:"700",fontSize:14,marginTop:22},legal:{textAlign:"center",color:"#969BA4",fontSize:11,marginTop:32,lineHeight:17}});
+const s=StyleSheet.create({flex:{flex:1},page:{flex:1,backgroundColor:"#F7F7F5"},content:{flex:1,justifyContent:"center",paddingHorizontal:26,paddingVertical:36},brand:{color:"#17243D",fontSize:13,fontWeight:"800",letterSpacing:2},eyebrow:{color:"#A17A3D",fontSize:10,fontWeight:"700",letterSpacing:1.7,marginTop:34},title:{fontSize:32,fontWeight:"700",color:"#17243D",marginTop:12},copy:{fontSize:15,lineHeight:23,color:"#737985",marginTop:10,marginBottom:26},google:{height:54,borderWidth:1,borderColor:"#DADDE2",borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:"#FFF",shadowColor:"#17243D",shadowOpacity:0.05,shadowRadius:12,shadowOffset:{width:0,height:5},elevation:2},googleText:{fontSize:15,fontWeight:"600",color:"#202633"},or:{flexDirection:"row",alignItems:"center",gap:12,marginVertical:22},line:{flex:1,height:1,backgroundColor:"#E1E3E6"},orText:{fontSize:10,color:"#8A8F99",letterSpacing:1,fontWeight:"700"},input:{height:54,borderWidth:1,borderColor:"#E0E2E5",borderRadius:12,paddingHorizontal:15,backgroundColor:"#FFF",fontSize:15,marginBottom:12,color:"#17243D"},forgot:{textAlign:"right",color:"#9B743A",fontSize:13,fontWeight:"600",marginBottom:18,marginTop:2},primary:{height:54,borderRadius:12,backgroundColor:"#17243D",alignItems:"center",justifyContent:"center",marginTop:8},primaryText:{color:"#FFF",fontSize:15,fontWeight:"700"},disabled:{opacity:.6},switch:{textAlign:"center",color:"#9B743A",fontWeight:"700",fontSize:14,marginTop:22},legal:{textAlign:"center",color:"#969BA4",fontSize:11,marginTop:32,lineHeight:17}});
