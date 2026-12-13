@@ -1,0 +1,37 @@
+name: TDI customer app checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "tdi-app/**"
+      - "shared/**"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/tdi-ci.yml"
+  push:
+    branches: [test/phase-1-foundation]
+    paths:
+      - "tdi-app/**"
+      - "shared/**"
+      - "package.json"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/tdi-ci.yml"
+
+jobs:
+  typecheck:
+    name: Install and type-check TDI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Type-check TDI app
+        run: pnpm --dir tdi-app typecheck
