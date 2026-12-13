@@ -64,7 +64,7 @@ export function CustomerHome() {
       const { error } = await getSupabaseClient().from("bookings").insert({
         client_id: user.id, brand: "studio", category_id: selected.id,
         starts_at: start.toISOString(), ends_at: end.toISOString(),
-        status: "requested", total_kobo: 0, deposit_due_kobo: 0
+        status: "requested"
       });
       if (error) throw error;
       Alert.alert("Booking request sent", "The studio will review your requested session and confirm availability.");
