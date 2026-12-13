@@ -15,7 +15,17 @@ export function CustomerHome() {
   const [time, setTime] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [showBooking, setShowBooking] = useState(false);\n  const entrance = useRef(new Animated.Value(0)).current;\n  const bookingReveal = useRef(new Animated.Value(0)).current;\n\n  useEffect(() => {\n    Animated.timing(entrance, { toValue: 1, duration: 720, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();\n  }, [entrance]);\n\n  useEffect(() => {\n    Animated.spring(bookingReveal, { toValue: showBooking ? 1 : 0, damping: 18, stiffness: 150, mass: 0.8, useNativeDriver: true }).start();\n  }, [bookingReveal, showBooking]);
+  const [showBooking, setShowBooking] = useState(false);
+  const entrance = useRef(new Animated.Value(0)).current;
+  const bookingReveal = useRef(new Animated.Value(0)).current;
+
+  useEffect(() => {
+    Animated.timing(entrance, { toValue: 1, duration: 720, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [entrance]);
+
+  useEffect(() => {
+    Animated.spring(bookingReveal, { toValue: showBooking ? 1 : 0, damping: 18, stiffness: 150, mass: 0.8, useNativeDriver: true }).start();
+  }, [bookingReveal, showBooking]);
 
   const load = useCallback(async () => {
     if (!user) return;
@@ -79,7 +89,7 @@ export function CustomerHome() {
         <Text style={s.fieldLabel}>Preferred time (24-hour HH:MM)</Text><TextInput value={time} onChangeText={setTime} placeholder="10:30" style={s.input}/>
         <Text style={s.note}>This sends a request to the studio. Your session is not confirmed until the team approves it.</Text>
         <Pressable disabled={saving || !selected} onPress={requestBooking} style={[s.submit,(!selected||saving)&&s.disabled]}>{saving?<ActivityIndicator color="#FFF"/>:<Text style={s.submitText}>Send booking request</Text>}</Pressable>
-      </View>}
+      </Animated.View>}
       <View style={s.sectionRow}><Text style={s.section}>Your bookings</Text><Pressable onPress={load}><Text style={s.refresh}>Refresh</Text></Pressable></View>
       {loading ? <ActivityIndicator color="#B38A48"/> : bookings.length === 0 ? <View style={s.empty}><Text style={s.emptyTitle}>No bookings yet</Text><Text style={s.emptyCopy}>Your requested and confirmed sessions will appear here.</Text></View> : bookings.map(item => <View key={item.id} style={s.booking}><Text style={s.bookingDate}>{new Date(item.starts_at).toLocaleString()}</Text><Text style={s.bookingStatus}>{item.status.replace("_"," ").toUpperCase()}</Text></View>)}
     </Animated.View></ScrollView></SafeAreaView>;
