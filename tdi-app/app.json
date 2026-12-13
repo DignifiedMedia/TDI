@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "TDI",
+    "slug": "tdi-customer",
+    "scheme": "tdi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "light",
+    "plugins": ["expo-router"],
+    "android": { "package": "com.dignifiedmedia.tdi" },
+    "ios": { "bundleIdentifier": "com.dignifiedmedia.tdi" },
+    "web": { "bundler": "metro" }
+  }
+}
