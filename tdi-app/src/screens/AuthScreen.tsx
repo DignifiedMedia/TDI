@@ -6,7 +6,11 @@ import { getSupabaseClient } from "@dignified/shared/supabase";
 WebBrowser.maybeCompleteAuthSession();
 
 export function AuthScreen({ configurationMissing = false }: { configurationMissing?: boolean }) {
-  const [mode, setMode] = useState<"signin" | "signup">("signin");\n  const entrance = useRef(new Animated.Value(0)).current;\n  useEffect(() => {\n    Animated.timing(entrance, { toValue: 1, duration: 680, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();\n  }, [entrance]);
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const entrance = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(entrance, { toValue: 1, duration: 680, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [entrance]);
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [busy, setBusy] = useState(false);
   async function submit() {
     if (!email.trim() || password.length < 8) return Alert.alert("Check your details", "Enter a valid email and a password of at least 8 characters.");
