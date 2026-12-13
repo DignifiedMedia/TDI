@@ -1,38 +1,61 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import type { Subscription } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 
 export default function ResetPasswordScreen() {
-  const params = useLocalSearchParams<{ code?: string | string[] }>();
+  const params = useLocalSearchParams<{ code?: string | string[]; error_description?: string | string[] }>();
   const router = useRouter();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(true);
   const [ready, setReady] = useState(false);
+  const [linkError, setLinkError] = useState("");
 
   useEffect(() => {
     let active = true;
+    let recoveryVerified = false;
+    let subscription: Subscription | undefined;
+    const supabase = getSupabaseClient();
+
+    const errorDescription = Array.isArray(params.error_description) ? params.error_description[0] : params.error_description;
+    const code = Array.isArray(params.code) ? params.code[0] : params.code;
+
+    const authListener = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        recoveryVerified = true;
+        if (active) { setReady(true); setBusy(false); setLinkError(""); }
+      }
+    });
+    subscription = authListener.data.subscription;
+
     async function prepareRecovery() {
       try {
-        const code = Array.isArray(params.code) ? params.code[0] : params.code;
+        if (errorDescription) throw new Error(errorDescription.replace(/\+/g, " "));
         if (code) {
-          const { error } = await getSupabaseClient().auth.exchangeCodeForSession(code);
+          const { error } = await supabase.auth.exchangeCodeForSession(code);
           if (error) throw error;
+          recoveryVerified = true;
         }
-        const { data, error } = await getSupabaseClient().auth.getSession();
-        if (error) throw error;
-        if (!data.session) throw new Error("This password-reset link is invalid or has expired. Request a new link from the sign-in screen.");
+        if (!recoveryVerified) {
+          const { data, error } = await supabase.auth.getSession();
+          if (error) throw error;
+          if (!data.session) throw new Error("This password-reset link is invalid or has expired. Request a new link from the sign-in screen.");
+          throw new Error("Open the password-reset link from your email to verify this recovery session. A normal signed-in session cannot be used here.");
+        }
         if (active) setReady(true);
       } catch (error) {
-        if (active) Alert.alert("Reset link unavailable", error instanceof Error ? error.message : "Request a new password-reset link.");
+        const message = error instanceof Error ? error.message : "Request a new password-reset link.";
+        if (active) { setLinkError(message); Alert.alert("Reset link unavailable", message); }
       } finally {
         if (active) setBusy(false);
       }
     }
+
     void prepareRecovery();
-    return () => { active = false; };
-  }, [params.code]);
+    return () => { active = false; subscription?.unsubscribe(); };
+  }, [params.code, params.error_description]);
 
   async function savePassword() {
     if (password.length < 8) {
@@ -47,7 +70,8 @@ export default function ResetPasswordScreen() {
     try {
       const { error } = await getSupabaseClient().auth.updateUser({ password });
       if (error) throw error;
-      Alert.alert("Password updated", "Your password has been changed. You can now continue to TDI.", [
+      await getSupabaseClient().auth.signOut({ scope: "local" });
+      Alert.alert("Password updated", "Your password has been changed. Sign in with your new password.", [
         { text: "Continue", onPress: () => router.replace("/") },
       ]);
     } catch (error) {
@@ -66,16 +90,19 @@ export default function ResetPasswordScreen() {
           <Text style={styles.copy}>Choose a strong password to secure your TDI account.</Text>
           {busy && !ready ? <ActivityIndicator color="#A17A3D" /> : ready ? (
             <>
-              <TextInput value={password} onChangeText={setPassword} placeholder="New password (at least 8 characters)" secureTextEntry autoCapitalize="none" style={styles.input} />
-              <TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Confirm new password" secureTextEntry autoCapitalize="none" style={styles.input} />
+              <TextInput value={password} onChangeText={setPassword} placeholder="New password (at least 8 characters)" secureTextEntry autoCapitalize="none" autoCorrect={false} style={styles.input} />
+              <TextInput value={confirmPassword} onChangeText={setConfirmPassword} placeholder="Confirm new password" secureTextEntry autoCapitalize="none" autoCorrect={false} style={styles.input} />
               <Pressable disabled={busy} onPress={savePassword} style={[styles.button, busy && styles.disabled]}>
                 {busy ? <ActivityIndicator color="#FFF" /> : <Text style={styles.buttonText}>Save new password</Text>}
               </Pressable>
             </>
           ) : (
-            <Pressable onPress={() => router.replace("/")} style={styles.button}>
-              <Text style={styles.buttonText}>Return to sign in</Text>
-            </Pressable>
+            <>
+              <Text style={styles.error}>{linkError || "Your recovery link could not be verified."}</Text>
+              <Pressable onPress={() => router.replace("/")} style={styles.button}>
+                <Text style={styles.buttonText}>Return to sign in</Text>
+              </Pressable>
+            </>
           )}
         </View>
       </KeyboardAvoidingView>
@@ -94,4 +121,5 @@ const styles = StyleSheet.create({
   button: { height: 54, borderRadius: 12, backgroundColor: "#17243D", alignItems: "center", justifyContent: "center", marginTop: 8 },
   buttonText: { color: "#FFF", fontSize: 15, fontWeight: "700" },
   disabled: { opacity: 0.6 },
+  error: { color: "#A33A35", fontSize: 13, lineHeight: 20, marginBottom: 12 },
 });
