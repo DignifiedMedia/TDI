@@ -1,7 +1,11 @@
 # Dignified Media + TDI
 
-Monorepo for `dignified-app` (Android-first client), `tdi-app` (student app pending feature approval), `admin-app` (unified staff admin), `shared` (theme/auth client), and `supabase` (migrations/functions).
+Monorepo for the Dignified Media customer app, the TDI photography customer app, staff administration, shared UI/auth utilities, and Supabase migrations.
 
-All work starts on `test/phase-1-foundation`. Never commit directly to `main`, deploy production migrations, or merge without explicit owner approval. Use a dedicated Supabase test project. Never expose service-role or Paystack secret keys in client apps.
+All GitHub work starts on `test/phase-1-foundation`. Never commit directly to `main`, deploy database changes, or merge without explicit owner approval. TDI uses its existing Supabase project directly. Do not create a separate Supabase test project unless the owner asks. Payment provider integration is out of scope until explicitly approved.
 
-Phase 1: authentication/roles, admin, bookings, server-verified Paystack payments, delivered galleries, secure web share links, and chat.
+## TDI customer app
+
+Android-first photography customer experience. Phase 1 starts with Google and email authentication. Follow-on customer features: browse shoot packages, choose date/time availability, book sessions, track booking status, access private photo galleries, download delivered images, and contact the studio.
+
+Never expose Supabase secret/service-role credentials in client apps.
