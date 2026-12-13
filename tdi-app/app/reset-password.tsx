@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import type { Subscription } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 
 export default function ResetPasswordScreen() {
@@ -16,7 +15,7 @@ export default function ResetPasswordScreen() {
   useEffect(() => {
     let active = true;
     let recoveryVerified = false;
-    let subscription: Subscription | undefined;
+    let subscription: { unsubscribe: () => void } | undefined;
     const supabase = getSupabaseClient();
 
     const errorDescription = Array.isArray(params.error_description) ? params.error_description[0] : params.error_description;
