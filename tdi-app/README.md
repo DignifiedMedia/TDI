@@ -1,0 +1,2 @@
+# TDI Student App
+Student app shell only. Student features and whether TDI is a separate legal/financial business remain pending approval. Do not deploy TDI-specific schema until those decisions are confirmed.
