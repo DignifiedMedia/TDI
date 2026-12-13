@@ -1,0 +1,2 @@
+# Supabase environments
+Keep migrations versioned here and apply them to an explicitly approved TEST project first. The linked account currently exposes two healthy projects: “DignifiedMedia's Project” and “TDI”. The user must confirm which is the Phase 1 test project and whether TDI is operationally separate before any schema is deployed. No secrets belong in Git.

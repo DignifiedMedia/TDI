@@ -1,0 +1,1 @@
+{"name":"dignified-platform","private":true,"packageManager":"pnpm@9.15.0","scripts":{"dev:admin":"pnpm --dir admin-app dev","dev:dignified":"pnpm --dir dignified-app start","dev:tdi":"pnpm --dir tdi-app start"},"devDependencies":{"typescript":"^5.7.3"}}
