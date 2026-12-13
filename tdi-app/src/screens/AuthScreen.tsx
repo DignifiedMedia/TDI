@@ -26,11 +26,19 @@ export function AuthScreen({ configurationMissing = false }: { configurationMiss
       if (error) throw error; if (!data.url) throw new Error("Google sign-in URL was not returned.");
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
       if (result.type === "success") {
-        const params = Linking.parse(result.url).queryParams ?? {};
-        const access_token = typeof params.access_token === "string" ? params.access_token : undefined;
-        const refresh_token = typeof params.refresh_token === "string" ? params.refresh_token : undefined;
-        if (!access_token || !refresh_token) throw new Error("No session returned. Check the Supabase redirect URL settings.");
-        const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token }); if (sessionError) throw sessionError;
+        const parsed = Linking.parse(result.url);
+        const params = parsed.queryParams ?? {};
+        const code = typeof params.code === "string" ? params.code : undefined;
+        if (code) {
+          const { error: sessionError } = await supabase.auth.exchangeCodeForSession(code);
+          if (sessionError) throw sessionError;
+        } else {
+          const access_token = typeof params.access_token === "string" ? params.access_token : undefined;
+          const refresh_token = typeof params.refresh_token === "string" ? params.refresh_token : undefined;
+          if (!access_token || !refresh_token) throw new Error("No session returned. Check the Supabase redirect URL settings.");
+          const { error: sessionError } = await supabase.auth.setSession({ access_token, refresh_token });
+          if (sessionError) throw sessionError;
+        }
       }
     } catch (e) { Alert.alert("Google sign-in failed", e instanceof Error ? e.message : "Please try again."); } finally { setBusy(false); }
   }
