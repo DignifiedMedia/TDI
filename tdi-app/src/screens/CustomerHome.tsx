@@ -36,11 +36,18 @@ export function CustomerHome() {
 
   async function requestBooking() {
     if (!user || !selected) return;
-    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(date) || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(time)) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
       return Alert.alert("Check your date and time", "Use YYYY-MM-DD for the date and 24-hour HH:MM for the time.");
     }
-    const start = new Date(date + "T" + time + ":00");
-    if (Number.isNaN(start.getTime()) || start.getTime() < Date.now()) return Alert.alert("Choose a future time", "Your shoot date and time must be in the future.");
+    const [year, month, day] = date.split("-").map(Number);
+    const [hour, minute] = time.split(":").map(Number);
+    const start = new Date(year, month - 1, day, hour, minute, 0, 0);
+    if (start.getFullYear() !== year || start.getMonth() !== month - 1 || start.getDate() !== day || start.getHours() !== hour || start.getMinutes() !== minute) {
+      return Alert.alert("Invalid date or time", "Enter a real calendar date and a valid 24-hour time.");
+    }
+    if (Number.isNaN(start.getTime()) || start.getTime() < Date.now()) {
+      return Alert.alert("Choose a future time", "Your shoot date and time must be in the future.");
+    }
     const end = new Date(start.getTime() + selected.duration_minutes * 60_000);
     setSaving(true);
     try {
