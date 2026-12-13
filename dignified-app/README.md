@@ -1,0 +1,2 @@
+# Dignified Media Client
+Android-first Expo app. Phase 1 navigation: Home, Gallery, Chat, Profile, and the floating Book action (hidden in Chat and full-screen photo viewer). Client work is private by default. Payment status is accepted only after server-side Paystack verification.
