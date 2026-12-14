@@ -1,5 +1,7 @@
 const workflows = [
   { group: "Dignified Media", title: "Bookings & calendar", detail: "Review new requests, check availability, assign photographers and track session status.", steps: ["Requested", "Confirmed", "Shot", "Editing", "Ready"] },
+  { group: "Dignified Media", title: "Public portfolio & campaigns", detail: "Upload approved studio showcase images, write captions and alt text, arrange categories, feature campaigns and publish or unpublish items.", steps: ["Upload showcase image", "Review consent & quality", "Set category and caption", "Feature and publish"] },
+  { group: "Dignified Media", title: "Customer reviews", detail: "Collect feedback after completed bookings, inspect pending submissions, moderate content and publish approved ratings.", steps: ["Customer submits", "Pending moderation", "Approve or reject", "Show approved review"] },
   { group: "Dignified Media", title: "Gallery delivery", detail: "Create a private gallery, upload originals and previews, publish delivery and revoke shares.", steps: ["Create gallery", "Upload photos", "Review", "Deliver securely"] },
   { group: "Dignified Media", title: "Payments & archive", detail: "Reconcile Paystack references, review deposits and balances, handle archive retrieval.", steps: ["Pending", "Verified", "Refund review", "Archive request"] },
   { group: "Dignified Media", title: "Client support", detail: "Triage conversations, assign a support agent, respond and record human handoff.", steps: ["New", "Assigned", "Waiting", "Resolved"] },
