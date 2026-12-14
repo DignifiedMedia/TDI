@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Linking } from "react-native";
+import { ActivityIndicator, Linking } from "react-native";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { SafeAreaView, ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import { theme } from "@dignified/shared/theme";
@@ -103,7 +103,7 @@ function Booking({ onClose }: { onClose: () => void }) {
     {loading ? <ActivityIndicator color={C.gold} style={{ marginTop: 28 }} /> : null}
     {!loading && rows.length === 0 ? <View style={s.placeholder}><Text style={s.featureTitle}>No payable bookings</Text><Text style={s.muted}>Your requested or confirmed studio bookings will appear here.</Text><Pressable onPress={() => void loadBookings()} style={s.goldButton}><Text style={s.goldButtonText}>Refresh</Text></Pressable></View> : null}
     {rows.map((item) => {
-      const amount = item.deposit_due_kobo ?? item.total_kobo;
+      const amount = item.deposit_due_kobo || item.total_kobo;
       return <View key={item.id} style={s.bookingCard}>
         <Text style={s.goldLabel}>{item.status.toUpperCase()}</Text>
         <Text style={s.featureTitle}>Studio booking · {new Date(item.starts_at).toLocaleDateString()}</Text>
