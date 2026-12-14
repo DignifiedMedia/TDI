@@ -1,18 +1,20 @@
-name: TDI customer app checks
+name: Mobile app checks
 
 on:
   pull_request:
     branches: [main]
     paths:
       - "tdi-app/**"
+      - "dignified-app/**"
       - "shared/**"
       - "package.json"
       - "pnpm-workspace.yaml"
       - ".github/workflows/tdi-ci.yml"
   push:
-    branches: [test/phase-1-foundation]
+    branches: [test/phase-1-foundation, test/eas-apk-setup]
     paths:
       - "tdi-app/**"
+      - "dignified-app/**"
       - "shared/**"
       - "package.json"
       - "pnpm-workspace.yaml"
@@ -20,7 +22,7 @@ on:
 
 jobs:
   typecheck:
-    name: Install and type-check TDI
+    name: Install and type-check mobile apps
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -31,6 +33,8 @@ jobs:
         with:
           node-version: 20
       - name: Install workspace dependencies
-        run: pnpm install --filter @dignified/tdi... --no-frozen-lockfile
+        run: pnpm install --filter @dignified/tdi... --filter @dignified/client... --no-frozen-lockfile
       - name: Type-check TDI app
         run: pnpm --dir tdi-app typecheck
+      - name: Type-check Dignified Media app
+        run: pnpm --dir dignified-app typecheck

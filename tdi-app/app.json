@@ -1,12 +1,15 @@
 {
   "expo": {
     "name": "TDI",
-    "slug": "tdi-customer",
+    "slug": "dignified",
     "scheme": "tdi",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
-    "plugins": ["expo-router", "expo-updates"],
+    "plugins": [
+      "expo-router",
+      "expo-updates"
+    ],
     "runtimeVersion": {
       "policy": "appVersion"
     },
@@ -14,8 +17,20 @@
       "checkAutomatically": "ON_LOAD",
       "fallbackToCacheTimeout": 0
     },
-    "android": { "package": "com.dignifiedmedia.tdi" },
-    "ios": { "bundleIdentifier": "com.dignifiedmedia.tdi" },
-    "web": { "bundler": "metro" }
+    "android": {
+      "package": "com.dignifiedmedia.tdi"
+    },
+    "ios": {
+      "bundleIdentifier": "com.dignifiedmedia.tdi"
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "owner": "thedignifiedinstitute",
+    "extra": {
+      "eas": {
+        "projectId": "8e3c6d35-c582-4a92-95e2-f79e5caa29cb"
+      }
+    }
   }
 }

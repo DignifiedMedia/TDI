@@ -1,0 +1,56 @@
+name: TDI Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tdi-app/**"
+      - "shared/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/tdi-android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    name: Build downloadable Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --filter @dignified/tdi... --no-frozen-lockfile
+
+      - name: Build Android APK with Expo EAS
+        working-directory: tdi-app
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "EXPO_TOKEN is not configured in GitHub repository secrets."
+            exit 1
+          fi
+          npx --yes eas-cli@latest build --platform android --profile preview --non-interactive --json > eas-build.json
+          BUILD_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.artifacts?.buildUrl || b?.buildDetailsPageUrl || '')")"
+          if [ -z "$BUILD_URL" ]; then
+            echo "EAS finished without returning an APK URL. Inspect the build logs."
+            cat eas-build.json
+            exit 1
+          fi
+          echo "APK_URL=$BUILD_URL" >> "$GITHUB_ENV"
+          echo "APK build URL: $BUILD_URL" >> "$GITHUB_STEP_SUMMARY"
