@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, ActivityIndicator, Animated, Easing, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { getSupabaseClient } from "@dignified/shared/supabase";
+import { getSupabaseClient } from "../../vendor/shared/supabase/client";
 import { useAuth } from "../auth/AuthProvider";
 
 type SessionCategory = { id: string; name: string; description: string | null; price_kobo: number; duration_minutes: number };
@@ -30,16 +30,21 @@ export function CustomerHome() {
   const load = useCallback(async () => {
     if (!user) return;
     setLoading(true);
-    const supabase = getSupabaseClient();
-    const [categoryResult, bookingResult] = await Promise.all([
-      supabase.from("session_categories").select("id,name,description,price_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
-      supabase.from("bookings").select("id,starts_at,status,category_id").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false })
-    ]);
-    if (categoryResult.error) Alert.alert("Could not load shoot packages", categoryResult.error.message);
-    else setCategories(categoryResult.data ?? []);
-    if (bookingResult.error) Alert.alert("Could not load bookings", bookingResult.error.message);
-    else setBookings(bookingResult.data ?? []);
-    setLoading(false);
+    try {
+      const supabase = getSupabaseClient();
+      const [categoryResult, bookingResult] = await Promise.all([
+        supabase.from("session_categories").select("id,name,description,price_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
+        supabase.from("bookings").select("id,starts_at,status,category_id").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false })
+      ]);
+      if (categoryResult.error) Alert.alert("Could not load shoot packages", categoryResult.error.message);
+      else setCategories(categoryResult.data ?? []);
+      if (bookingResult.error) Alert.alert("Could not load bookings", bookingResult.error.message);
+      else setBookings(bookingResult.data ?? []);
+    } catch (error) {
+      Alert.alert("Connection problem", error instanceof Error ? error.message : "Please check your internet connection and try again.");
+    } finally {
+      setLoading(false);
+    }
   }, [user]);
 
   useEffect(() => { load(); }, [load]);

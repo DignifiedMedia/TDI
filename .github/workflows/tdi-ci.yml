@@ -11,7 +11,7 @@ on:
       - "pnpm-workspace.yaml"
       - ".github/workflows/tdi-ci.yml"
   push:
-    branches: [test/phase-1-foundation, test/eas-apk-setup]
+    branches: [main, 'test/**']
     paths:
       - "tdi-app/**"
       - "dignified-app/**"
@@ -36,5 +36,7 @@ jobs:
         run: pnpm install --filter @dignified/tdi... --filter @dignified/client... --no-frozen-lockfile
       - name: Type-check TDI app
         run: pnpm --dir tdi-app typecheck
+      - name: Bundle TDI Android JavaScript
+        run: pnpm --dir tdi-app exec expo export --platform android --output-dir /tmp/tdi-android-export
       - name: Type-check Dignified Media app
         run: pnpm --dir dignified-app typecheck

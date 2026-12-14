@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Easing, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { getSupabaseClient } from "@dignified/shared/supabase";
+import { getSupabaseClient } from "../../vendor/shared/supabase/client";
 WebBrowser.maybeCompleteAuthSession();
 
 export function AuthScreen({ configurationMissing = false }: { configurationMissing?: boolean }) {
