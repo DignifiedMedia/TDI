@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { getSupabaseClient } from "@dignified/shared/supabase";
+import { getSupabaseClient } from "../../vendor/shared/supabase/client";
 
 type AuthValue = { session: Session | null; user: User | null; loading: boolean };
 const AuthContext = createContext<AuthValue>({ session: null, user: null, loading: true });
