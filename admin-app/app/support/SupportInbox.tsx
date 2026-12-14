@@ -25,6 +25,9 @@ export default function SupportInbox() {
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState("");
   const [notice,setNotice] = useState("");
+  const [authRequired,setAuthRequired] = useState(false);
+  const [email,setEmail] = useState("");
+  const [password,setPassword] = useState("");
   const active = useMemo(()=>threads.find(t=>t.id===selected) ?? null,[threads,selected]);
 
   const loadThreads = useCallback(async()=>{
@@ -49,7 +52,7 @@ export default function SupportInbox() {
       try {
         const {data,error}=await client.auth.getUser();
         if(error) throw error;
-        if(!data.user) throw new Error("Sign in with an authorized studio staff account to access the inbox.");
+        if(!data.user) { if(alive) setAuthRequired(true); return; }
         if(!alive) return;
         setUserId(data.user.id);
         await loadThreads();
@@ -67,6 +70,13 @@ export default function SupportInbox() {
   },[loadThreads,selected]);
 
   useEffect(()=>{if(selected) void loadMessages(selected).catch(e=>setError(e.message));},[selected,loadMessages]);
+
+  async function signIn(e:React.FormEvent){
+    e.preventDefault();setBusy(true);setError("");
+    try{const {error}=await supabase().auth.signInWithPassword({email,password});if(error)throw error;setAuthRequired(false);window.location.reload();}
+    catch(err){setError(err instanceof Error?err.message:"Sign-in failed.");}
+    finally{setBusy(false);}
+  }
 
   async function sendReply(){
     if(!active||!userId||!draft.trim()||busy)return;
@@ -94,7 +104,7 @@ export default function SupportInbox() {
     <p style={{color:"#737B87",marginTop:0}}>Reply to customers, assign conversations and keep every booking discussion together.</p>
     {error&&<p style={{background:"#fff1f0",color:"#a33",padding:12,borderRadius:8}}>{error}</p>}
     {notice&&<p style={{background:"#edf8f1",color:"#23613e",padding:12,borderRadius:8}}>{notice}</p>}
-    {loading?<p>Loading inbox…</p>:<div style={{display:"grid",gridTemplateColumns:"minmax(260px,340px) minmax(0,1fr)",gap:18,minHeight:620}}>
+    {authRequired?<form onSubmit={signIn} style={{maxWidth:420,background:"white",border:"1px solid #e4e7eb",borderRadius:14,padding:22,display:"grid",gap:12}}><h2 style={{margin:0}}>Staff sign in</h2><p style={{color:"#737B87",fontSize:13}}>Use your authorized Dignified Media staff account.</p><input type="email" required autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} placeholder="Work email" style={{padding:12,border:"1px solid #ddd",borderRadius:8}}/><input type="password" required autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="Password" style={{padding:12,border:"1px solid #ddd",borderRadius:8}}/><button disabled={busy} style={{padding:13,border:0,borderRadius:8,background:"#C6A15B",fontWeight:800}}>{busy?"Signing in…":"Sign in"}</button></form>:loading?<p>Loading inbox…</p>:<div style={{display:"grid",gridTemplateColumns:"minmax(260px,340px) minmax(0,1fr)",gap:18,minHeight:620}}>
       <aside style={{border:"1px solid #e4e7eb",borderRadius:14,background:"#fff",overflow:"auto"}}>
         <div style={{padding:16,borderBottom:"1px solid #e4e7eb",fontWeight:800}}>Conversations ({threads.length})</div>
         {threads.map(t=><button key={t.id} onClick={()=>setSelected(t.id)} style={{display:"block",width:"100%",textAlign:"left",padding:15,border:0,borderBottom:"1px solid #edf0f2",background:selected===t.id?"#f6f2e9":"white",cursor:"pointer",color:"#17243D"}}>
