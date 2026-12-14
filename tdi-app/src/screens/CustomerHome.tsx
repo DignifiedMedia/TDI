@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, ActivityIndicator, Animated, Easing, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { getSupabaseClient } from "../../vendor/shared/supabase/client";
 import { useAuth } from "../auth/AuthProvider";
+import { AppUpdatePanel } from "../components/AppUpdatePanel";
 
 type SessionCategory = { id: string; name: string; description: string | null; price_kobo: number; duration_minutes: number };
 type Booking = { id: string; starts_at: string; status: string; category_id: string | null };
@@ -86,6 +87,7 @@ export function CustomerHome() {
   return <SafeAreaView style={s.page}><View style={s.header}><Text style={s.brand}>TDI</Text><Pressable onPress={signOut}><Text style={s.logout}>Sign out</Text></Pressable></View>
     <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}><Animated.View style={{ opacity: entrance, transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [22, 0] }) }] }}>
       <Text style={s.welcome}>Hello, {displayName}</Text><Text style={s.subtitle}>Your next great photograph starts here.</Text>
+      <AppUpdatePanel />
       <View style={s.hero}><Text style={s.kicker}>PHOTOGRAPHY, MADE PERSONAL</Text><Text style={s.heroTitle}>Let's plan your shoot.</Text><Text style={s.heroCopy}>Choose your session, request a time, and let our team take care of the rest.</Text><Pressable style={s.heroButton} onPress={() => setShowBooking(true)}><Text style={s.heroButtonText}>Book a shoot</Text></Pressable></View>
       {showBooking && <Animated.View style={[s.panel, { opacity: bookingReveal, transform: [{ translateY: bookingReveal.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }]} ><View style={s.panelHead}><Text style={s.section}>Request a shoot</Text><Pressable onPress={() => setShowBooking(false)}><Text style={s.close}>Close</Text></Pressable></View>
         <Text style={s.fieldLabel}>Choose a package</Text>
