@@ -68,32 +68,39 @@ export default function ReschedulesPage(){
   async function approve(row:RequestRow){
     if(busy)return;
     setBusy(row.id);setError("");setNotice("");
-    const {error:approvalError}=await db().rpc("approve_studio_reschedule",{
-      p_request_id:row.id,p_staff_note:notes[row.id]?.trim()||null
-    });
-    if(approvalError){
-      const message=approvalError.message.toLowerCase().includes("exclusion")||approvalError.message.toLowerCase().includes("conflict")
-        ? "That time conflicts with another confirmed photographer booking. The original booking was left unchanged."
-        : approvalError.message;
-      setError(message);
-    }else{
-      setNotice("Reschedule approved. The booking time has been updated.");
-      await load();
-    }
-    setBusy(null);
+    try{
+      const {error:approvalError}=await db().rpc("approve_studio_reschedule",{
+        p_request_id:row.id,p_staff_note:notes[row.id]?.trim()||null
+      });
+      if(approvalError){
+        const message=approvalError.message.toLowerCase().includes("exclusion")||approvalError.message.toLowerCase().includes("conflict")
+          ? "That time conflicts with another confirmed photographer booking. The original booking was left unchanged."
+          : approvalError.message;
+        setError(message);
+      }else{
+        setNotice("Reschedule approved. The booking time has been updated.");
+        await load();
+      }
+    }catch(e){
+      setError(e instanceof Error?e.message:"Could not approve this reschedule request.");
+    }finally{setBusy(null);}
   }
 
   async function decline(row:RequestRow){
     if(busy)return;
     setBusy(row.id);setError("");setNotice("");
-    const {data:userData,error:userError}=await db().auth.getUser();
-    if(userError||!userData.user){setError(userError?.message||"Staff sign-in required.");setBusy(null);return;}
-    const {error:updateError}=await db().from("studio_reschedule_requests").update({
-      status:"declined",staff_note:notes[row.id]?.trim()||null,reviewed_by:userData.user.id,reviewed_at:new Date().toISOString()
-    }).eq("id",row.id).eq("status","pending");
-    if(updateError)setError(updateError.message);
-    else{setNotice("Request declined. The original booking time was not changed.");await load();}
-    setBusy(null);
+    try{
+      const {data:userData,error:userError}=await db().auth.getUser();
+      if(userError||!userData.user){setError(userError?.message||"Staff sign-in required.");return;}
+      const {data:updated,error:updateError}=await db().from("studio_reschedule_requests").update({
+        status:"declined",staff_note:notes[row.id]?.trim()||null,reviewed_by:userData.user.id,reviewed_at:new Date().toISOString()
+      }).eq("id",row.id).eq("status","pending").select("id").maybeSingle();
+      if(updateError)setError(updateError.message);
+      else if(!updated)setError("This request has already changed. Refresh the list before reviewing it again.");
+      else{setNotice("Request declined. The original booking time was not changed.");await load();}
+    }catch(e){
+      setError(e instanceof Error?e.message:"Could not decline this reschedule request.");
+    }finally{setBusy(null);}
   }
 
   return <main style={{maxWidth:1180,margin:"0 auto",padding:"32px 4vw",color:"#17243D"}}>
