@@ -28,7 +28,7 @@ export function AppUpdatePanel() {
       const apk = latest.assets?.find((asset) => asset.name.toLowerCase().endsWith(".apk"));
       if (!apk) throw new Error("The latest GitHub Release has no .apk file attached.");
       const currentVersion = Constants.expoConfig?.version || "0.0.0";
-      const versionParts = (value: string) => (value.match(/\\d+/g) || []).map(Number);
+      const versionParts = (value: string) => (value.match(/\d+/g) || []).map(Number);
       const latestParts = versionParts(latest.tag_name);
       const currentParts = versionParts(currentVersion);
       const newer = latestParts.some((part, index) => part > (currentParts[index] || 0) && latestParts.slice(0, index).every((n, i) => n === (currentParts[i] || 0)));
@@ -39,7 +39,9 @@ export function AppUpdatePanel() {
     } finally { setChecking(false); }
   }, []);
 
-  useEffect(() => { void check(); }, [check]);\n\n  const download = useCallback(async () => {
+  useEffect(() => { void check(); }, [check]);
+
+  const download = useCallback(async () => {
     if (!release) return;
     const apk = release.assets.find((asset) => asset.name.toLowerCase().endsWith(".apk"));
     if (!apk) return;
