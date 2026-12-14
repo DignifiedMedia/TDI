@@ -1,4 +1,4 @@
-name: Paystack function checks
+name: Paystack and Dignified app checks
 
 on:
   pull_request:
@@ -6,12 +6,20 @@ on:
     paths:
       - "supabase/functions/paystack-*/**"
       - "supabase/functions/PAYSTACK_SETUP.md"
+      - "dignified-app/**"
+      - "shared/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/paystack-ci.yml"
   push:
     branches: [test/paystack-integration]
     paths:
       - "supabase/functions/paystack-*/**"
       - "supabase/functions/PAYSTACK_SETUP.md"
+      - "dignified-app/**"
+      - "shared/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
       - ".github/workflows/paystack-ci.yml"
 
 permissions:
@@ -30,3 +38,19 @@ jobs:
         run: deno check supabase/functions/paystack-payments/index.ts
       - name: Type-check Paystack webhook
         run: deno check supabase/functions/paystack-webhook/index.ts
+
+  client-check:
+    name: Type-check Dignified Media app
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install workspace dependencies
+        run: pnpm install --filter @dignified/client... --no-frozen-lockfile
+      - name: Type-check Dignified Media app
+        run: pnpm --dir dignified-app typecheck
