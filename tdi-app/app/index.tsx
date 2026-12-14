@@ -7,6 +7,7 @@ import { BrandSplash } from "../src/components/BrandSplash";
 export default function Index() {
   const { user, loading } = useAuth();
   const [showSplash, setShowSplash] = useState(true);
+  const [guestMode, setGuestMode] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setShowSplash(false), 1500);
@@ -14,6 +15,7 @@ export default function Index() {
   }, []);
 
   if (showSplash || loading) return <BrandSplash />;
-  if (!process.env.EXPO_PUBLIC_SUPABASE_URL || !(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY)) return <AuthScreen configurationMissing />;
-  return user ? <CustomerHome /> : <AuthScreen />;
+  if (guestMode) return <CustomerHome guestMode onExitGuest={() => setGuestMode(false)} />;
+  if (!process.env.EXPO_PUBLIC_SUPABASE_URL || !(process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY)) return <AuthScreen configurationMissing onSkip={() => setGuestMode(true)} />;
+  return user ? <CustomerHome /> : <AuthScreen onSkip={() => setGuestMode(true)} />;
 }
