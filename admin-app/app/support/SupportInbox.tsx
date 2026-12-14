@@ -5,6 +5,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 type Thread = { id:string; client_id:string; subject:string; status:string; priority:string; assigned_staff:string|null; last_message_at:string; client?:{display_name:string|null;phone:string|null}|null };
 type Message = { id:string; conversation_id:string; sender_id:string|null; body:string|null; created_at:string };
+type InternalNote = { id:string; conversation_id:string; author_id:string; note:string; created_at:string };
+type ReplyTemplate = { id:string; title:string; body:string };
 
 let browserClient: SupabaseClient | null = null;
 function supabase() {
@@ -19,6 +21,9 @@ export default function SupportInbox() {
   const [threads,setThreads] = useState<Thread[]>([]);
   const [selected,setSelected] = useState<string|null>(null);
   const [messages,setMessages] = useState<Message[]>([]);
+  const [notes,setNotes] = useState<InternalNote[]>([]);
+  const [noteDraft,setNoteDraft] = useState("");
+  const [templates,setTemplates] = useState<ReplyTemplate[]>([]);
   const [userId,setUserId] = useState<string|null>(null);
   const [draft,setDraft] = useState("");
   const [loading,setLoading] = useState(true);
@@ -39,6 +44,9 @@ export default function SupportInbox() {
     if(!selected && rows.length) setSelected(rows[0].id);
   },[selected]);
 
+  const loadNotes = useCallback(async(id:string)=>{ const {data,error}=await supabase().from("conversation_internal_notes").select("id,conversation_id,author_id,note,created_at").eq("conversation_id",id).order("created_at",{ascending:false}); if(error) throw error; setNotes((data??[]) as InternalNote[]); },[]);
+  const loadTemplates = useCallback(async()=>{ const {data,error}=await supabase().from("studio_message_templates").select("id,title,body").eq("is_active",true).order("title"); if(error) { if(!error.message.toLowerCase().includes("permission")) throw error; return; } setTemplates((data??[]) as ReplyTemplate[]); },[]);
+
   const loadMessages = useCallback(async(id:string)=>{
     const {data,error}=await supabase().from("messages").select("id,conversation_id,sender_id,body,created_at").eq("conversation_id",id).order("created_at",{ascending:true});
     if(error) throw error;
@@ -56,6 +64,7 @@ export default function SupportInbox() {
         if(!alive) return;
         setUserId(data.user.id);
         await loadThreads();
+        await loadTemplates();
       } catch(e) { if(alive) setError(e instanceof Error?e.message:"Could not load the support inbox."); }
       finally { if(alive) setLoading(false); }
     })();
@@ -69,7 +78,7 @@ export default function SupportInbox() {
     return ()=>{alive=false;void client.removeChannel(channel);};
   },[loadThreads,selected]);
 
-  useEffect(()=>{if(selected) void loadMessages(selected).catch(e=>setError(e.message));},[selected,loadMessages]);
+  useEffect(()=>{if(selected){void loadMessages(selected).catch(e=>setError(e.message));void loadNotes(selected).catch(e=>setError(e.message));}},[selected,loadMessages,loadNotes]);
 
   async function signIn(e:React.FormEvent){
     e.preventDefault();setBusy(true);setError("");
@@ -89,6 +98,8 @@ export default function SupportInbox() {
     }catch(e){setError(e instanceof Error?e.message:"Reply could not be sent.");}
     finally{setBusy(false);}
   }
+
+  async function addInternalNote(){if(!active||!userId||!noteDraft.trim())return;setError("");const {error}=await supabase().from("conversation_internal_notes").insert({conversation_id:active.id,author_id:userId,note:noteDraft.trim()});if(error){setError(error.message);return;}setNoteDraft("");await loadNotes(active.id);}
 
   async function updateThread(patch:Partial<Pick<Thread,"status"|"priority"|"assigned_staff">>){
     if(!active)return;
@@ -126,9 +137,9 @@ export default function SupportInbox() {
           {!messages.length&&<p style={{color:"#888"}}>No messages in this conversation yet.</p>}
         </div>
         <form onSubmit={e=>{e.preventDefault();void sendReply();}} style={{display:"flex",gap:10,padding:14,borderTop:"1px solid #e4e7eb"}}>
-          <textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a reply to the customer…" maxLength={3000} rows={2} style={{flex:1,resize:"vertical",padding:12,border:"1px solid #ddd",borderRadius:9,font: "inherit"}}/>
+          <div style={{display:"grid",gap:8,flex:1}}>{templates.length>0&&<select aria-label="Saved reply" defaultValue="" onChange={e=>{const t=templates.find(x=>x.id===e.target.value);if(t)setDraft(t.body);}} style={{padding:8,border:"1px solid #ddd",borderRadius:8}}><option value="">Insert saved reply…</option>{templates.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select>}<textarea value={draft} onChange={e=>setDraft(e.target.value)} placeholder="Write a reply to the customer…" maxLength={3000} rows={2} style={{flex:1,resize:"vertical",padding:12,border:"1px solid #ddd",borderRadius:9,font: "inherit"}}/>
           <button disabled={busy||!draft.trim()} style={{padding:"0 20px",border:0,borderRadius:9,background:"#C6A15B",color:"#17243D",fontWeight:800,cursor:"pointer"}}>{busy?"Sending…":"Send reply"}</button>
-        </form></>:<div style={{padding:24,color:"#777"}}>Choose a customer conversation to reply.</div>}
+        </form><div style={{padding:"14px 16px",borderTop:"1px solid #e4e7eb",background:"#fbfaf7"}}><strong style={{fontSize:13}}>Internal staff notes · not visible to customer</strong><div style={{display:"flex",gap:8,marginTop:8}}><input value={noteDraft} onChange={e=>setNoteDraft(e.target.value)} placeholder="Add a private handover or production note…" style={{flex:1,padding:10,border:"1px solid #ddd",borderRadius:8}}/><button onClick={()=>void addInternalNote()} disabled={!noteDraft.trim()} style={{padding:"0 14px",border:0,borderRadius:8,background:"#e9e2d3",cursor:"pointer"}}>Add note</button></div>{notes.map(n=><p key={n.id} style={{fontSize:12,background:"#f3f0e9",padding:9,borderRadius:8}}>{n.note}<small style={{display:"block",color:"#777",marginTop:4}}>{new Date(n.created_at).toLocaleString()}</small></p>)}</div></>:<div style={{padding:24,color:"#777"}}>Choose a customer conversation to reply.</div>}
       </section>
     </div>}
     <p style={{fontSize:11,color:"#858b95",marginTop:18}}>Messages are visible only to the customer and authorized Dignified Media staff under database row-level security.</p>
