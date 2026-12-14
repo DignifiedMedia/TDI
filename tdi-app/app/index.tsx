@@ -1,7 +1,7 @@
 import { ActivityIndicator, View } from "react-native";
 import { useAuth } from "../src/auth/AuthProvider";
 import { AuthScreen } from "../src/screens/AuthScreen";
-import { CustomerHome } from "../src/screens/StudentHome";
+import { StudentHome } from "../src/screens/StudentHome";
 
 export default function Index() {
   const { user, loading } = useAuth();
