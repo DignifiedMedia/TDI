@@ -84,7 +84,13 @@ set search_path = ''
 as $$
 begin
   new.updated_at := now();
-  if new.is_published and not old.is_published then
+  if tg_op = 'INSERT' then
+    if new.is_published then
+      new.published_at := coalesce(new.published_at, now());
+    else
+      new.published_at := null;
+    end if;
+  elsif new.is_published and not old.is_published then
     new.published_at := now();
   elsif not new.is_published then
     new.published_at := null;
@@ -97,6 +103,6 @@ drop trigger if exists studio_showcase_set_timestamps
 on public.studio_showcase_items;
 
 create trigger studio_showcase_set_timestamps
-before update on public.studio_showcase_items
+before insert or update on public.studio_showcase_items
 for each row execute function public.set_studio_showcase_timestamps();
 
