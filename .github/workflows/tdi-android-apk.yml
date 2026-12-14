@@ -2,8 +2,16 @@ name: TDI Android APK
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - "tdi-app/**"
+      - "shared/**"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/tdi-android-apk.yml"
+  push:
+    branches: [main, 'test/**']
     paths:
       - "tdi-app/**"
       - "shared/**"
@@ -34,6 +42,10 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --filter @dignified/tdi... --no-frozen-lockfile
 
+      - name: Verify Expo SDK 52 native module versions
+        working-directory: tdi-app
+        run: |
+          node -e "const a=require('expo-modules-autolinking/package.json').version; const c=require('expo-modules-core/package.json').version; console.log({expoModulesAutolinking:a,expoModulesCore:c}); if(a!=='2.0.8'||c!=='2.2.3') process.exit(1)"
       - name: Build Android APK with Expo EAS
         working-directory: tdi-app
         env:
@@ -50,5 +62,26 @@ jobs:
             cat eas-build.json
             exit 1
           fi
-          echo "APK_URL=$BUILD_URL" >> "$GITHUB_ENV"
-          echo "APK build URL: $BUILD_URL" >> "$GITHUB_STEP_SUMMARY"
+          APK_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.artifacts?.buildUrl || '')")"
+          BUILD_PAGE_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.buildDetailsPageUrl || '')")"
+          if [ -z "$APK_URL" ]; then
+            echo "EAS completed but did not return a direct APK download URL."
+            cat eas-build.json
+            exit 1
+          fi
+          echo "APK_URL=$APK_URL" >> "$GITHUB_ENV"
+          echo "EAS_BUILD_PAGE_URL=$BUILD_PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Downloading APK from EAS..."
+          curl --fail --location --retry 3 --output tdi-app.apk "$APK_URL"
+          test -s tdi-app.apk
+          unzip -t tdi-app.apk
+          unzip -l tdi-app.apk | grep -q 'AndroidManifest.xml'
+          echo "APK downloaded and validated ($(du -h tdi-app.apk | cut -f1))." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: TDI-Android-APK
+          path: tdi-app/tdi-app.apk
+          if-no-files-found: error
+          retention-days: 30
