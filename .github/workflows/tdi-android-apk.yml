@@ -55,10 +55,19 @@ jobs:
         working-directory: tdi-app
         run: |
           node -e "const a=require('expo-modules-autolinking/package.json').version; const c=require('expo-modules-core/package.json').version; console.log({expoModulesAutolinking:a,expoModulesCore:c}); if(a!=='2.0.8'||c!=='2.2.3') process.exit(1)"
+      - name: Validate Expo app configuration
+        working-directory: tdi-app
+        env:
+          NODE_ENV: production
+        run: |
+          pnpm exec expo config --json > /tmp/tdi-expo-config.json
+          node -e "const c=require('/tmp/tdi-expo-config.json'); if(!c.android?.permissions?.includes('android.permission.REQUEST_INSTALL_PACKAGES')) throw new Error('APK install permission missing'); console.log('Expo config valid:', c.name, c.version, c.android.package)"
+
       - name: Build Android APK with Expo EAS
         working-directory: tdi-app
         env:
           EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NODE_ENV: production
         run: |
           if [ -z "$EXPO_TOKEN" ]; then
             echo "EXPO_TOKEN is not configured in GitHub repository secrets."
