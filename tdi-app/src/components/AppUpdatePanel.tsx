@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import * as FileSystem from "expo-file-system/legacy";
+import * as FileSystem from "expo-file-system";
 import * as IntentLauncher from "expo-intent-launcher";
 import * as Updates from "expo-updates";
 
@@ -12,6 +12,7 @@ export function AppUpdatePanel() {
   const [checking, setChecking] = useState(false);
   const [message, setMessage] = useState("Check for the latest TDI version.");
   const [progress, setProgress] = useState(0);
+  const [downloading, setDownloading] = useState(false);
   const [apkUri, setApkUri] = useState<string | null>(null);
   const [release, setRelease] = useState<Release | null>(null);
   const task = useRef<FileSystem.DownloadResumable | null>(null);
@@ -37,9 +38,10 @@ export function AppUpdatePanel() {
     const apk = release.assets.find((asset) => asset.name.toLowerCase().endsWith(".apk"));
     if (!apk) return;
     try {
+      setDownloading(true);
       setMessage("Downloading update…");
       const destination = (FileSystem.documentDirectory || FileSystem.cacheDirectory || "") + "tdi-latest.apk";
-      task.current = FileSystem.createDownloadResumable(apk.browser_download_url, destination, {}, (state) => {
+      task.current = FileSystem.createDownloadResumable(apk.browser_download_url, destination, {}, (state: FileSystem.DownloadProgressData) => {
         if (state.totalBytesExpectedToWrite > 0) setProgress(state.totalBytesWritten / state.totalBytesExpectedToWrite);
       });
       const result = await task.current.downloadAsync();
@@ -47,7 +49,7 @@ export function AppUpdatePanel() {
       setApkUri(result.uri); setProgress(1); setMessage("Download complete. TDI is still available while you choose when to install.");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Download failed. Check your connection and retry.");
-    } finally { task.current = null; }
+    } finally { task.current = null; setDownloading(false); }
   }, [release]);
 
   const pause = useCallback(async () => {
@@ -62,7 +64,7 @@ export function AppUpdatePanel() {
       const contentUri = await FileSystem.getContentUriAsync(apkUri);
       await IntentLauncher.startActivityAsync("android.intent.action.INSTALL_PACKAGE", {
         data: contentUri,
-        flags: IntentLauncher.Flags.GRANT_READ_URI_PERMISSION,
+        flags: 1,
         type: "application/vnd.android.package-archive"
       });
     } catch (error) {
@@ -97,7 +99,9 @@ export function AppUpdatePanel() {
     {release && <Text style={s.meta}>{Math.round(progress * 100)}% downloaded</Text>}
     <View style={s.actions}>
       <Pressable disabled={checking} onPress={check} style={s.secondary}><Text style={s.secondaryText}>Check GitHub</Text></Pressable>
-      {release && !apkUri && <Pressable onPress={download} style={s.primary}><Text style={s.primaryText}>Download APK</Text></Pressable>}
+      {release && !apkUri && !downloading && <Pressable onPress={download} style={s.primary}><Text style={s.primaryText}>Download APK</Text></Pressable>}
+      {downloading && <Pressable onPress={pause} style={s.secondary}><Text style={s.secondaryText}>Pause download</Text></Pressable>}
+      {release && !apkUri && !downloading && progress > 0 && <Pressable onPress={download} style={s.secondary}><Text style={s.secondaryText}>Resume download</Text></Pressable>}
       {apkUri && <Pressable onPress={install} style={s.primary}><Text style={s.primaryText}>Install update</Text></Pressable>}
       <Pressable disabled={checking} onPress={applyOta} style={s.secondary}><Text style={s.secondaryText}>Check app improvements</Text></Pressable>
     </View>
