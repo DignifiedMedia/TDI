@@ -256,12 +256,51 @@ values('studio-chat-attachments','studio-chat-attachments',false,15728640,
 on conflict(id) do update set public=false,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 
 create policy studio_chat_attachment_upload on storage.objects
-for insert to authenticated with check(bucket_id='studio-chat-attachments');
+for insert to authenticated with check(
+  bucket_id='studio-chat-attachments'
+  and exists (
+    select 1 from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and c.brand='studio'
+      and (c.client_id=auth.uid() or exists (
+        select 1 from public.staff_memberships sm
+        where sm.user_id=auth.uid() and sm.brand='studio'
+          and (sm.role in ('owner','manager','support_agent')
+            or (sm.role in ('photographer','editor') and c.assigned_staff=auth.uid()))
+      ))
+  )
+);
 create policy studio_chat_attachment_read on storage.objects
-for select to authenticated using(bucket_id='studio-chat-attachments');
+for select to authenticated using(
+  bucket_id='studio-chat-attachments'
+  and exists (
+    select 1 from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and c.brand='studio'
+      and (c.client_id=auth.uid() or exists (
+        select 1 from public.staff_memberships sm
+        where sm.user_id=auth.uid() and sm.brand='studio'
+          and (sm.role in ('owner','manager','support_agent')
+            or (sm.role in ('photographer','editor') and c.assigned_staff=auth.uid()))
+      ))
+  )
+);
 create policy studio_chat_attachment_delete on storage.objects
-for delete to authenticated using(bucket_id='studio-chat-attachments'
-  and owner_id=auth.uid()::text);
+for delete to authenticated using(
+  bucket_id='studio-chat-attachments'
+  and owner_id=auth.uid()::text
+  and exists (
+    select 1 from public.conversations c
+    where c.id::text = (storage.foldername(name))[1]
+      and c.brand='studio'
+      and (c.client_id=auth.uid() or exists (
+        select 1 from public.staff_memberships sm
+        where sm.user_id=auth.uid() and sm.brand='studio'
+          and (sm.role in ('owner','manager','support_agent')
+            or (sm.role in ('photographer','editor') and c.assigned_staff=auth.uid()))
+      ))
+  )
+);
 
 -- Realtime is needed by both customer and staff chat screens.
 do $$
