@@ -1,8 +1,9 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import * as FileSystem from "expo-file-system";
 import * as IntentLauncher from "expo-intent-launcher";
 import * as Updates from "expo-updates";
+import Constants from "expo-constants";
 
 const RELEASES_API = "https://api.github.com/repos/DignifiedMedia/TDI/releases/latest";
 
@@ -26,14 +27,19 @@ export function AppUpdatePanel() {
       const latest = await response.json() as Release;
       const apk = latest.assets?.find((asset) => asset.name.toLowerCase().endsWith(".apk"));
       if (!apk) throw new Error("The latest GitHub Release has no .apk file attached.");
-      setRelease(latest); setApkUri(null); setProgress(0);
-      setMessage(`TDI ${latest.tag_name} is available. Download when ready.`);
+      const currentVersion = Constants.expoConfig?.version || "0.0.0";
+      const versionParts = (value: string) => (value.match(/\\d+/g) || []).map(Number);
+      const latestParts = versionParts(latest.tag_name);
+      const currentParts = versionParts(currentVersion);
+      const newer = latestParts.some((part, index) => part > (currentParts[index] || 0) && latestParts.slice(0, index).every((n, i) => n === (currentParts[i] || 0)));
+      setRelease(newer ? latest : null); setApkUri(null); setProgress(0);
+      setMessage(newer ? `TDI ${latest.tag_name} is available. Download when ready.` : `You are using TDI ${currentVersion}, the latest published release.`);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not check for updates.");
     } finally { setChecking(false); }
   }, []);
 
-  const download = useCallback(async () => {
+  useEffect(() => { void check(); }, [check]);\n\n  const download = useCallback(async () => {
     if (!release) return;
     const apk = release.assets.find((asset) => asset.name.toLowerCase().endsWith(".apk"));
     if (!apk) return;
