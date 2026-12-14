@@ -77,11 +77,15 @@ export function StudentHome() {
     if (!user || !enrollment) return Alert.alert("Enrollment required", "Enroll in this course to record lesson progress.");
     setBusy(true);
     try {
-      const { error } = await getSupabaseClient().from("lesson_progress").upsert({
-        enrollment_id: enrollment.id, lesson_id: lesson.id, student_id: user.id,
-        status: "completed", progress_percent: 100, completed_at: new Date().toISOString()
-      }, { onConflict: "enrollment_id,lesson_id" });
-      if (error) throw error;
+      const supabase = getSupabaseClient();
+      const { data: existing, error: lookupError } = await supabase.from("lesson_progress")
+        .select("id").eq("enrollment_id", enrollment.id).eq("lesson_id", lesson.id).maybeSingle();
+      if (lookupError) throw lookupError;
+      const patch = { status: "completed", progress_percent: 100, completed_at: new Date().toISOString() };
+      const result = existing
+        ? await supabase.from("lesson_progress").update(patch).eq("id", existing.id).eq("student_id", user.id)
+        : await supabase.from("lesson_progress").insert({ ...patch, enrollment_id: enrollment.id, lesson_id: lesson.id, student_id: user.id });
+      if (result.error) throw result.error;
       setProgress(old => [...old.filter(x => x.lesson_id !== lesson.id), { lesson_id: lesson.id, status: "completed", progress_percent: 100 }]);
     } catch (e) { Alert.alert("Progress not saved", e instanceof Error ? e.message : "Please retry."); }
     finally { setBusy(false); }
