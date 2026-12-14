@@ -1,2 +1,37 @@
-const items=[["Bookings","Calendar, requests and photographer assignments."],["Galleries","Upload and deliver private client galleries."],["Payments","Deposits, balances and verified Paystack records."],["Messages","Client inbox and staff handoff."],["Clients","Profiles and booking history with role-based access."],["Reports","Revenue, unpaid balances and storage usage."]];
-export default function Home(){return <main style={{minHeight:"100vh",background:"#f5f6f8",color:"#111318",fontFamily:"Inter,system-ui",display:"grid",gridTemplateColumns:"240px 1fr"}}><aside style={{background:"#101B35",color:"white",padding:28}}><h2 style={{color:"#C8A45D",letterSpacing:3}}>DIGNIFIED</h2><p style={{fontSize:11,letterSpacing:2,color:"#b8c0ce"}}>STAFF WORKSPACE</p><p style={{marginTop:48}}>Overview</p><p>Bookings</p><p>Galleries</p><p>Payments</p><p>Messages</p></aside><section style={{padding:"44px 5vw",maxWidth:1300}}><small style={{letterSpacing:2,color:"#747B89"}}>DIGNIFIED MEDIA STUDIOS · TDI</small><h1 style={{fontFamily:"Georgia,serif",fontWeight:400,fontSize:42,color:"#101B35"}}>Good day.</h1><p style={{color:"#747B89"}}>Your unified operations workspace.</p><div style={{background:"#101B35",color:"white",borderRadius:20,padding:32,margin:"32px 0"}}><small style={{color:"#C8A45D",letterSpacing:2}}>UNIFIED MANAGEMENT</small><h2 style={{fontFamily:"Georgia,serif",fontWeight:400,fontSize:34}}>One workspace. Two brands. One standard.</h2><p style={{color:"#c4cad5",maxWidth:560}}>Manage bookings, client deliveries and institute operations from one secure workspace.</p></div><h2 style={{fontFamily:"Georgia,serif",fontWeight:400,color:"#101B35"}}>Phase 1 operations</h2><div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(220px,1fr))",gap:16}}>{items.map(([title,desc])=><article key={title} style={{background:"white",border:"1px solid #e2e5ea",borderRadius:14,padding:20}}><h3 style={{color:"#101B35"}}>{title}</h3><p style={{fontSize:13,lineHeight:1.6,color:"#747B89"}}>{desc}</p><small style={{color:"#92743c"}}>Foundation in progress</small></article>)}</div><p style={{marginTop:36,fontSize:12,color:"#747B89"}}>TEST WORKSPACE · Client photos are private by default.</p></section></main>}
+const workflows = [
+  { group: "Dignified Media", title: "Bookings & calendar", detail: "Review new requests, check availability, assign photographers and track session status.", steps: ["Requested", "Confirmed", "Shot", "Editing", "Ready"] },
+  { group: "Dignified Media", title: "Gallery delivery", detail: "Create a private gallery, upload originals and previews, publish delivery and revoke shares.", steps: ["Create gallery", "Upload photos", "Review", "Deliver securely"] },
+  { group: "Dignified Media", title: "Payments & archive", detail: "Reconcile Paystack references, review deposits and balances, handle archive retrieval.", steps: ["Pending", "Verified", "Refund review", "Archive request"] },
+  { group: "Dignified Media", title: "Client support", detail: "Triage conversations, assign a support agent, respond and record human handoff.", steps: ["New", "Assigned", "Waiting", "Resolved"] },
+  { group: "TDI", title: "Academic operations", detail: "Create courses, organize modules and lessons, publish learning materials and manage cohorts.", steps: ["Draft course", "Publish", "Enroll", "Track progress"] },
+  { group: "TDI", title: "Student services", detail: "Review enrollment requests, track course completion, manage certificates and student support.", steps: ["Pending", "Active", "Completed", "Certificate"] },
+];
+const roles = [
+  ["Owner", "All approved operations across both brands"],
+  ["Manager", "Manage assigned brand operations and staff queues"],
+  ["Photographer / Editor", "Studio bookings, assigned galleries and editing delivery"],
+  ["Support agent", "Customer conversations and approved client details"],
+  ["Institute staff", "TDI courses, enrollments, learning materials and student support"],
+];
+export default function Home() {
+  return <main className="shell">
+    <aside className="sidebar"><div className="brand">DIGNIFIED</div><div className="subbrand">UNIFIED STAFF WORKSPACE</div>
+      <nav className="nav"><a href="#overview">Overview</a><a href="#studio">Studio operations</a><a href="#institute">TDI operations</a><a href="#roles">Access & roles</a><a href="#controls">Security controls</a></nav>
+      <div className="sidebarNote">One console · Two brands</div>
+    </aside>
+    <section className="main">
+      <div className="eyebrow">DIGNIFIED MEDIA STUDIOS · THE DIGNIFIED INSTITUTE</div>
+      <div className="headingRow"><div><h1>Operations overview</h1><p>One staff workspace with brand-scoped access and clear handoffs.</p></div><span className="status">Foundation build</span></div>
+      <section id="overview" className="hero"><small>UNIFIED OPERATIONS</small><h2>One workspace. Two brands. One standard.</h2><p>Staff workflows are grouped by brand. A user's membership determines which queues and records they can access; the interface never grants its own permissions.</p></section>
+      <div className="metrics"><article><span>BRAND WORKSPACES</span><strong>02</strong><small>Studio · Institute</small></article><article><span>ROLE PROFILES</span><strong>05</strong><small>Owner, manager and team roles</small></article><article><span>DATA ACCESS</span><strong>Scoped</strong><small>Supabase Row Level Security</small></article></div>
+      <section id="studio"><div className="sectionHead"><div><div className="eyebrow">STUDIO</div><h2>Dignified Media workflows</h2></div></div><div className="grid">{workflows.filter(x=>x.group==="Dignified Media").map(x=><Workflow key={x.title} item={x}/>)}</div></section>
+      <section id="institute"><div className="eyebrow">INSTITUTE</div><h2>TDI academic workflows</h2><div className="grid">{workflows.filter(x=>x.group==="TDI").map(x=><Workflow key={x.title} item={x}/>)}</div></section>
+      <section id="roles"><div className="eyebrow">ACCESS MODEL</div><h2>Role responsibilities</h2><div className="roleList">{roles.map(([role,desc])=><div className="role" key={role}><strong>{role}</strong><span>{desc}</span></div>)}</div></section>
+      <section id="controls"><div className="eyebrow">SECURITY & RELEASE</div><h2>Operational safeguards</h2><ul className="safeguards"><li>Staff membership is provisioned by an owner; no self-assigned roles.</li><li>Brand and role checks are enforced by database policies and server functions, not hidden buttons.</li><li>Private galleries use short-lived signed URLs; public share links can expire or be revoked.</li><li>Payment status is written only after server-side Paystack verification.</li><li>Student course materials are delivered through authenticated access checks.</li><li>Audit logs, backups, retention and incident procedures are release gates.</li></ul></section>
+      <footer>Live records and staff actions will appear after secure admin authentication and role checks are connected. This page does not display fabricated operational data.</footer>
+    </section>
+  </main>;
+}
+function Workflow({item}:{item:{group:string;title:string;detail:string;steps:string[]}}) {
+  return <article className="card"><div className="cardGroup">{item.group}</div><h3>{item.title}</h3><p>{item.detail}</p><ol>{item.steps.map((step,i)=><li key={step}><span>{i+1}</span>{step}</li>)}</ol></article>;
+}
