@@ -2,8 +2,16 @@ name: TDI Android APK
 
 on:
   workflow_dispatch:
-  push:
+  pull_request:
     branches: [main]
+    paths:
+      - "tdi-app/**"
+      - "shared/**"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/tdi-android-apk.yml"
+  push:
+    branches: [main, 'test/**']
     paths:
       - "tdi-app/**"
       - "shared/**"
@@ -34,6 +42,10 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --filter @dignified/tdi... --no-frozen-lockfile
 
+      - name: Verify Expo SDK 52 native module versions
+        working-directory: tdi-app
+        run: |
+          node -e "const a=require('expo-modules-autolinking/package.json').version; const c=require('expo-modules-core/package.json').version; console.log({expoModulesAutolinking:a,expoModulesCore:c}); if(a!=='2.0.8'||c!=='2.2.3') process.exit(1)"
       - name: Build Android APK with Expo EAS
         working-directory: tdi-app
         env:
