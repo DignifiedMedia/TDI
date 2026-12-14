@@ -42,6 +42,7 @@ function Home({ onBook }: { onBook: () => void }) {
 }
 function Gallery() { return <View style={s.empty}><Text style={s.eyebrow}>YOUR MEMORIES</Text><Text style={s.heading}>Gallery</Text><Text style={s.muted}>Your delivered photographs will appear here when the studio publishes your private gallery.</Text><View style={s.placeholder}><Text style={s.placeholderIcon}>▧</Text><Text style={s.featureTitle}>No galleries yet</Text><Text style={s.muted}>After your shoot, your photos will be ready here.</Text></View></View>; }
 type ChatMessage = { id: string; conversation_id: string; sender_id: string | null; body: string | null; created_at: string };
+type ChatBooking = {id:string;starts_at:string;status:string};
 function Chat() {
   const [userId, setUserId] = useState<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -51,6 +52,7 @@ function Chat() {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("open");
+  const [bookings, setBookings] = useState<ChatBooking[]>([]);
   useEffect(() => {
     let alive = true;
     const client = getSupabaseClient();
@@ -61,6 +63,8 @@ function Chat() {
         if (authError || !auth.user) throw new Error("Please sign in to chat with the studio.");
         if (!alive) return;
         setUserId(auth.user.id);
+        const {data: bookingRows} = await client.from("bookings").select("id,starts_at,status").eq("client_id",auth.user.id).eq("brand","studio").in("status",["requested","confirmed","shot","editing","ready"]).order("starts_at",{ascending:false}).limit(10);
+        if(alive) setBookings((bookingRows??[]) as ChatBooking[]);
         const { data: found, error: findError } = await client.from("conversations").select("id,status").eq("client_id", auth.user.id).eq("brand", "studio").order("last_message_at", { ascending: false }).limit(1).maybeSingle();
         if (findError) throw findError;
         let id = found?.id as string | undefined;
@@ -94,6 +98,7 @@ function Chat() {
   }
   return <KeyboardAvoidingView style={{flex:1}} behavior={Platform.OS === "ios" ? "padding" : undefined}>
     <View style={s.chatHeader}><View><Text style={s.eyebrow}>DIGNIFIED STUDIO SUPPORT</Text><Text style={s.featureTitle}>Chat with our team</Text></View><Text style={s.chatStatus}>{status.replace("_"," ").toUpperCase()}</Text></View>
+    {bookings.length>0 ? <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{paddingHorizontal:16,paddingVertical:10,gap:8}}>{bookings.map(b=><Pressable key={b.id} onPress={async()=>{const {error:e}=await getSupabaseClient().from("conversations").update({booking_id:b.id,subject:"Booking · "+new Date(b.starts_at).toLocaleDateString()}).eq("id",conversationId);if(e)setError(e.message);else setError("");}} style={{padding:9,borderRadius:10,borderWidth:1,borderColor:C.border,background:C.white}}><Text style={{fontSize:11,color:C.navy,fontWeight:"700"}}>Link booking · {new Date(b.starts_at).toLocaleDateString()}</Text><Text style={{fontSize:9,color:C.muted}}>{b.status.toUpperCase()}</Text></Pressable>)}</ScrollView> : null}
     <ScrollView style={{flex:1}} contentContainerStyle={s.chatMessages}><Text style={s.muted}>Ask about packages, bookings, payments, photo selection or delivery. A studio team member can reply here.</Text>
       {loading ? <ActivityIndicator color={C.gold} style={{marginTop:24}}/> : messages.length === 0 ? <View style={s.placeholder}><Text style={s.placeholderIcon}>✧</Text><Text style={s.featureTitle}>Start a conversation</Text><Text style={s.muted}>Send us a message and our team will get back to you.</Text></View> : messages.map(item => { const mine = item.sender_id === userId; return <View key={item.id} style={[s.chatBubble,mine ? s.chatMine : s.chatTheirs]}><Text style={[s.chatBody,mine && {color:C.white}]}>{item.body || "Attachment"}</Text><Text style={[s.chatTime,mine && {color:"#E7DFC9"}]}>{new Date(item.created_at).toLocaleString()}</Text></View>; })}
       {error ? <Text style={s.errorText}>{error}</Text> : null}
