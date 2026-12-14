@@ -62,5 +62,26 @@ jobs:
             cat eas-build.json
             exit 1
           fi
-          echo "APK_URL=$BUILD_URL" >> "$GITHUB_ENV"
-          echo "APK build URL: $BUILD_URL" >> "$GITHUB_STEP_SUMMARY"
+          APK_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.artifacts?.buildUrl || '')")"
+          BUILD_PAGE_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.buildDetailsPageUrl || '')")"
+          if [ -z "$APK_URL" ]; then
+            echo "EAS completed but did not return a direct APK download URL."
+            cat eas-build.json
+            exit 1
+          fi
+          echo "APK_URL=$APK_URL" >> "$GITHUB_ENV"
+          echo "EAS_BUILD_PAGE_URL=$BUILD_PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
+          echo "Downloading APK from EAS..."
+          curl --fail --location --retry 3 --output tdi-app.apk "$APK_URL"
+          test -s tdi-app.apk
+          unzip -t tdi-app.apk
+          unzip -l tdi-app.apk | grep -q 'AndroidManifest.xml'
+          echo "APK downloaded and validated ($(du -h tdi-app.apk | cut -f1))." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload APK to GitHub Actions
+        uses: actions/upload-artifact@v4
+        with:
+          name: TDI-Android-APK
+          path: tdi-app/tdi-app.apk
+          if-no-files-found: error
+          retention-days: 30
