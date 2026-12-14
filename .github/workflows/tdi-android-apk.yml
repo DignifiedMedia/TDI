@@ -2,6 +2,15 @@ name: TDI Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (for example v1.0.1). Leave blank to build an artifact only.'
+        required: false
+        type: string
+      release_name:
+        description: 'Optional GitHub Release title.'
+        required: false
+        type: string
   pull_request:
     branches: [main]
     paths:
@@ -19,7 +28,7 @@ on:
       - ".github/workflows/tdi-android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-apk:
@@ -85,3 +94,13 @@ jobs:
           path: tdi-app/tdi-app.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.release_name || inputs.release_tag }}
+          files: tdi-app/tdi-app.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true
