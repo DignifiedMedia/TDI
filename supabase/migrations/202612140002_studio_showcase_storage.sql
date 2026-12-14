@@ -100,4 +100,3 @@ create trigger studio_showcase_set_timestamps
 before update on public.studio_showcase_items
 for each row execute function public.set_studio_showcase_timestamps();
 
-comment on bucket is 'Private bucket for admin-curated public studio portfolio assets; distinct from private client delivery galleries.';
