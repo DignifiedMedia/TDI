@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, ActivityIndicator, Animated, Easing, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { getSupabaseClient } from "@dignified/shared/supabase";
+import { getSupabaseClient } from "../../vendor/shared/supabase/client";
 import { useAuth } from "../auth/AuthProvider";
 
 type SessionCategory = { id: string; name: string; description: string | null; price_kobo: number; duration_minutes: number };
