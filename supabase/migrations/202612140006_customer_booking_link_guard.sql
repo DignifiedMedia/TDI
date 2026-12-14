@@ -11,7 +11,8 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  if auth.uid() is not null
+  if current_user = 'authenticated'
+     and auth.uid() is not null
      and old.client_id = auth.uid()
      and not exists (
        select 1 from public.staff_memberships sm
