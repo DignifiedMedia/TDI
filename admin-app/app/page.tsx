@@ -18,7 +18,7 @@ const roles = [
 export default function Home() {
   return <main className="shell">
     <aside className="sidebar"><div className="brand">DIGNIFIED</div><div className="subbrand">UNIFIED STAFF WORKSPACE</div>
-      <nav className="nav"><a href="#overview">Overview</a><a href="#studio">Studio operations</a><a href="#institute">TDI operations</a><a href="#roles">Access & roles</a><a href="#controls">Security controls</a></nav>
+      <nav className="nav"><a href="#overview">Overview</a><a href="/support">Customer support inbox</a><a href="#studio">Studio operations</a><a href="#institute">TDI operations</a><a href="#roles">Access & roles</a><a href="#controls">Security controls</a></nav>
       <div className="sidebarNote">One console · Two brands</div>
     </aside>
     <section className="main">
