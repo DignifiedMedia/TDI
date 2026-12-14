@@ -7,6 +7,8 @@ on:
       - "supabase/functions/paystack-*/**"
       - "supabase/functions/PAYSTACK_SETUP.md"
       - "dignified-app/**"
+      - "tdi-app/**"
+      - "admin-app/**"
       - "shared/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
@@ -51,6 +53,10 @@ jobs:
         with:
           node-version: 20
       - name: Install workspace dependencies
-        run: pnpm install --filter @dignified/client... --no-frozen-lockfile
+        run: pnpm install --filter @dignified/client... --filter @dignified/tdi... --filter @dignified/admin... --no-frozen-lockfile
       - name: Type-check Dignified Media app
         run: pnpm --dir dignified-app typecheck
+      - name: Type-check TDI student app
+        run: pnpm --dir tdi-app typecheck
+      - name: Type-check unified admin
+        run: pnpm --dir admin-app typecheck
