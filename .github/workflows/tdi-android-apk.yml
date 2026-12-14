@@ -7,7 +7,6 @@ on:
     paths:
       - "tdi-app/**"
       - "shared/**"
-      - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/tdi-android-apk.yml"
 
@@ -31,7 +30,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: pnpm
 
       - name: Install workspace dependencies
         run: pnpm install --filter @dignified/tdi... --no-frozen-lockfile
