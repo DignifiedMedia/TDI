@@ -73,6 +73,16 @@ create policy studio_reviews_public_read
   on public.studio_customer_reviews for select to anon, authenticated
   using (status = 'approved');
 
+-- Moderators can inspect pending and rejected reviews in the staff console.
+create policy studio_reviews_staff_read
+  on public.studio_customer_reviews for select to authenticated
+  using (exists (
+    select 1 from public.staff_memberships sm
+    where sm.user_id = auth.uid()
+      and sm.brand = 'studio'
+      and sm.role in ('owner','manager')
+  ));
+
 -- A customer may submit a review only for their own completed/ready studio booking.
 create policy studio_reviews_customer_submit
   on public.studio_customer_reviews for insert to authenticated
