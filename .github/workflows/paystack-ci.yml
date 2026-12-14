@@ -1,0 +1,32 @@
+name: Paystack function checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "supabase/functions/paystack-*/**"
+      - "supabase/functions/PAYSTACK_SETUP.md"
+      - ".github/workflows/paystack-ci.yml"
+  push:
+    branches: [test/paystack-integration]
+    paths:
+      - "supabase/functions/paystack-*/**"
+      - "supabase/functions/PAYSTACK_SETUP.md"
+      - ".github/workflows/paystack-ci.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  deno-check:
+    name: Type-check payment functions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check Paystack payment API
+        run: deno check supabase/functions/paystack-payments/index.ts
+      - name: Type-check Paystack webhook
+        run: deno check supabase/functions/paystack-webhook/index.ts
