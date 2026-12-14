@@ -117,6 +117,7 @@ function Chat() {
 }
 function Profile() { return <View style={s.empty}><Text style={s.eyebrow}>YOUR ACCOUNT</Text><Text style={s.heading}>Profile</Text><View style={s.profileCard}><View style={s.avatar}><Text style={s.avatarText}>D</Text></View><Text style={s.featureTitle}>Your Dignified account</Text><Text style={s.muted}>Manage your contact details, preferences and account security.</Text></View><View style={s.profileRow}><Text style={s.featureTitle}>Dignified Coins</Text><Text style={s.goldLabel}>0 COINS</Text></View><View style={s.profileRow}><Text style={s.featureTitle}>Archive & storage</Text><Text style={s.muted}>Coming soon</Text></View></View>; }
 type BookingRow = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number | null };
+type RescheduleRequest = { id:string; booking_id:string; requested_starts_at:string; status:string; customer_note:string|null };
 type Checkout = { payment_id: string; reference: string; authorization_url: string; amount_kobo: number; currency: string };
 
 function Booking({ onClose }: { onClose: () => void }) {
@@ -126,6 +127,10 @@ function Booking({ onClose }: { onClose: () => void }) {
   const [checkout, setCheckout] = useState<Checkout | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [rescheduleTimes,setRescheduleTimes] = useState<Record<string,string>>({});
+  const [rescheduleNotes,setRescheduleNotes] = useState<Record<string,string>>({});
+  const [rescheduleRequests,setRescheduleRequests] = useState<RescheduleRequest[]>([]);
+  const [rescheduleBusy,setRescheduleBusy] = useState<string|null>(null);
 
   async function loadBookings() {
     setLoading(true); setError("");
@@ -140,13 +145,38 @@ function Booking({ onClose }: { onClose: () => void }) {
         .in("status", ["requested", "confirmed"])
         .order("starts_at", { ascending: true });
       if (queryError) throw queryError;
-      setRows((data ?? []) as BookingRow[]);
+      const bookingRows=(data ?? []) as BookingRow[];
+      setRows(bookingRows);
+      const {data:requests,error:requestError}=await client.from("studio_reschedule_requests").select("id,booking_id,requested_starts_at,status,customer_note").in("booking_id",bookingRows.map(row=>row.id).length?bookingRows.map(row=>row.id):["00000000-0000-0000-0000-000000000000"]).order("created_at",{ascending:false});
+      if(requestError) throw requestError;
+      setRescheduleRequests((requests??[]) as RescheduleRequest[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not load bookings. Check your connection and app configuration.");
     } finally { setLoading(false); }
   }
 
   useEffect(() => { void loadBookings(); }, []);
+
+  async function requestReschedule(booking:BookingRow) {
+    const raw=rescheduleTimes[booking.id]?.trim();
+    if(!raw){setError("Enter your preferred date and time (YYYY-MM-DDTHH:mm).");return;}
+    const start=new Date(raw);
+    if(Number.isNaN(start.getTime()) || start.getTime()<=Date.now()){setError("Choose a valid future date and time.");return;}
+    const {data:auth}=await getSupabaseClient().auth.getUser();
+    if(!auth.user){setError("Sign in to request a new session time.");return;}
+    setRescheduleBusy(booking.id);setError("");setMessage("");
+    try{
+      const end=new Date(start.getTime()+60*60*1000);
+      const {error}=await getSupabaseClient().from("studio_reschedule_requests").insert({
+        booking_id:booking.id,client_id:auth.user.id,requested_starts_at:start.toISOString(),
+        requested_ends_at:end.toISOString(),customer_note:rescheduleNotes[booking.id]?.trim()||null
+      });
+      if(error) throw error;
+      setMessage("Your reschedule request has been sent. Your current booking remains unchanged until the studio confirms.");
+      await loadBookings();
+    }catch(e){setError(e instanceof Error?e.message:"Could not submit your reschedule request.");}
+    finally{setRescheduleBusy(null);}
+  }
 
   async function startPayment(booking: BookingRow) {
     setBusy(booking.id); setError(""); setMessage("");
@@ -201,6 +231,16 @@ function Booking({ onClose }: { onClose: () => void }) {
         <Pressable disabled={busy !== null || amount <= 0} onPress={() => void startPayment(item)} style={[s.goldButton, (busy !== null || amount <= 0) && { opacity: 0.55 }]}>
           {busy === item.id ? <ActivityIndicator color={C.navy} /> : <Text style={s.goldButtonText}>Continue to secure payment</Text>}
         </Pressable>
+        <View style={{marginTop:20,paddingTop:16,borderTopWidth:1,borderTopColor:C.border}}>
+          <Text style={s.featureTitle}>Need a different session time?</Text>
+          <Text style={s.muted}>Request a new date. Your current booking stays unchanged until the studio confirms.</Text>
+          <TextInput value={rescheduleTimes[item.id]??""} onChangeText={value=>setRescheduleTimes(v=>({...v,[item.id]:value}))} placeholder="YYYY-MM-DDTHH:mm (e.g. 2026-12-20T10:00)" style={s.revisionInput} autoCapitalize="none"/>
+          <TextInput value={rescheduleNotes[item.id]??""} onChangeText={value=>setRescheduleNotes(v=>({...v,[item.id]:value}))} placeholder="Optional note for the studio" style={[s.revisionInput,{minHeight:58}]} multiline/>
+          <Pressable disabled={rescheduleBusy!==null} onPress={()=>void requestReschedule(item)} style={[s.goldButton,rescheduleBusy===item.id&&{opacity:.6}]}>
+            {rescheduleBusy===item.id?<ActivityIndicator color={C.navy}/>:<Text style={s.goldButtonText}>Request new time</Text>}
+          </Pressable>
+          {rescheduleRequests.filter(request=>request.booking_id===item.id).map(request=><Text key={request.id} style={s.muted}>Request {request.status} · {new Date(request.requested_starts_at).toLocaleString()}</Text>)}
+        </View>
       </View>;
     })}
     {checkout ? <View style={s.checkoutCard}>
