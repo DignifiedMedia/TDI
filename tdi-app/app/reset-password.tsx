@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { getSupabaseClient } from "@dignified/shared/supabase";
+import { getSupabaseClient } from "../vendor/shared/supabase/client";
 
 export default function ResetPasswordScreen() {
   const params = useLocalSearchParams<{ code?: string | string[]; error_description?: string | string[] }>();
