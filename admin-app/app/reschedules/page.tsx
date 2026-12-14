@@ -65,6 +65,24 @@ export default function ReschedulesPage(){
     if(error)setError(error.message);else{setAuth(false);try{await load();}catch(err){setError(err instanceof Error?err.message:"Could not load requests.");}}
     setBusy(null);
   }
+  async function approve(row:RequestRow){
+    if(busy)return;
+    setBusy(row.id);setError("");setNotice("");
+    const {error:approvalError}=await db().rpc("approve_studio_reschedule",{
+      p_request_id:row.id,p_staff_note:notes[row.id]?.trim()||null
+    });
+    if(approvalError){
+      const message=approvalError.message.toLowerCase().includes("exclusion")||approvalError.message.toLowerCase().includes("conflict")
+        ? "That time conflicts with another confirmed photographer booking. The original booking was left unchanged."
+        : approvalError.message;
+      setError(message);
+    }else{
+      setNotice("Reschedule approved. The booking time has been updated.");
+      await load();
+    }
+    setBusy(null);
+  }
+
   async function decline(row:RequestRow){
     if(busy)return;
     setBusy(row.id);setError("");setNotice("");
@@ -104,8 +122,9 @@ export default function ReschedulesPage(){
         {row.status==="pending"&&<div style={{marginTop:14,display:"grid",gap:9}}>
           <textarea value={notes[row.id]??""} onChange={e=>setNotes(old=>({...old,[row.id]:e.target.value}))} placeholder="Optional note to record with your decision" rows={2} style={{padding:11,border:"1px solid #ddd",borderRadius:8,font:"inherit"}}/>
           <div style={{display:"flex",gap:9,alignItems:"center",flexWrap:"wrap"}}>
-            <button disabled={busy===row.id} onClick={()=>void decline(row)} style={{padding:"10px 15px",border:0,borderRadius:8,background:"#f3e5e3",color:"#873b35",fontWeight:700,cursor:"pointer"}}>{busy===row.id?"Saving…":"Decline request"}</button>
-            <small style={{color:"#737B87"}}>Approval is intentionally disabled until the booking-time update can be made atomically and availability rechecked.</small>
+            <button disabled={busy===row.id} onClick={()=>void approve(row)} style={{padding:"10px 15px",border:0,borderRadius:8,background:"#17243D",color:"white",fontWeight:700,cursor:"pointer"}}>{busy===row.id?"Saving…":"Approve & move booking"}</button>
+            <button disabled={busy===row.id} onClick={()=>void decline(row)} style={{padding:"10px 15px",border:0,borderRadius:8,background:"#f3e5e3",color:"#873b35",fontWeight:700,cursor:"pointer"}}>Decline request</button>
+            <small style={{color:"#737B87"}}>Approval updates the booking and request together; photographer overlap is checked by the database constraint.</small>
           </div>
         </div>}
       </article>;})}
