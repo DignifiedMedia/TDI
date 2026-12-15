@@ -4,7 +4,7 @@ import { getSupabaseClient } from "../../vendor/shared/supabase/client";
 import { useAuth } from "../auth/AuthProvider";
 import { AppUpdatePanel } from "../components/AppUpdatePanel";
 
-type SessionCategory = { id: string; name: string; description: string | null; price_kobo: number; duration_minutes: number };
+type SessionCategory = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
 type Booking = { id: string; starts_at: string; status: string; category_id: string | null };
 
 export function CustomerHome({ guestMode = false, onExitGuest }: { guestMode?: boolean; onExitGuest?: () => void }) {
@@ -33,7 +33,7 @@ export function CustomerHome({ guestMode = false, onExitGuest }: { guestMode?: b
     setLoading(true);
     try {
       const supabase = getSupabaseClient();
-      const categoryResult = await supabase.from("session_categories").select("id,name,description,price_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name");
+      const categoryResult = await supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name");
       if (categoryResult.error) Alert.alert("Could not load shoot packages", categoryResult.error.message);
       else setCategories(categoryResult.data ?? []);
       if (user) {
@@ -73,6 +73,7 @@ export function CustomerHome({ guestMode = false, onExitGuest }: { guestMode?: b
       const { error } = await getSupabaseClient().from("bookings").insert({
         client_id: user.id, brand: "studio", category_id: selected.id,
         starts_at: start.toISOString(), ends_at: end.toISOString(),
+        total_kobo: selected.price_kobo, deposit_due_kobo: selected.deposit_kobo,
         status: "requested"
       });
       if (error) throw error;
