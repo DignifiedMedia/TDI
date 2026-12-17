@@ -6,7 +6,7 @@ import { getSupabaseClient } from "@dignified/shared/supabase";
 import { useAuth } from "../auth/AuthProvider";
 
 type FeedPost = {
-  id: string; title: string | null; caption: string | null; post_type: string;
+  id: string; title: string | null; caption: string | null; post_type: string; allow_comments?: boolean;
   is_featured: boolean; published_at: string | null; category?: { name: string; slug: string } | null;
   media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
 };
