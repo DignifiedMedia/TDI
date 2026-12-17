@@ -291,7 +291,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
         <Pressable onPress={()=>{setSelectedPost(null);onBook();}} style={styles.heroButton}><Text style={styles.heroButtonText}>BOOK A SIMILAR SESSION</Text></Pressable>
       </View>
     </View> : null}
-</ScrollView>;
+</ScrollView></View>;
 }
 
 const styles = StyleSheet.create({
