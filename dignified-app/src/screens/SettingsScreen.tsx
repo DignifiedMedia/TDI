@@ -1,48 +1,206 @@
-import React, { useState } from "react";
-import { Alert, Pressable, SafeAreaView, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import React, { useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Linking, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import Constants from "expo-constants";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { theme } from "@dignified/shared/theme";
+import { useAuth } from "../auth/AuthProvider";
 
 const C = theme.colors;
 type Props = { onBack: () => void };
-const groups = [
-  { title: "BOOKING & STUDIO", rows: [["Booking updates","Requests, confirmations and shoot reminders"],["Gallery delivery alerts","Know when new photos are ready"],["Correction updates","Updates on your one-round correction request"],["Payment receipts","Deposits, balances and payment confirmations"]] },
-  { title: "GALLERY & MEMORIES", rows: [["Gallery download quality","Choose standard or original quality"],["Automatic downloads","Allow downloads on Wi-Fi only"],["Photo sharing","Manage gallery link sharing"],["Archive reminders","Updates about archived photo availability"],["Storage subscription","Manage your storage plan"],["Dignified Coins","View rewards and coin activity"]] },
-  { title: "PRIVACY & SECURITY", rows: [["Login alerts","Alerts for new account sign-ins"],["Profile visibility","Control what other clients can see"],["Active sessions","Review signed-in devices"],["Blocked contacts","Manage blocked accounts"]] },
-  { title: "APP PREFERENCES", rows: [["Promotional messages","Offers, vouchers and studio news"],["Product announcements","New studio features and services"],["Quiet hours","Choose when non-urgent alerts are paused"]] }
-] as const;
+type Preferences = Record<string, boolean | string>;
+type Row = { name: string; desc: string; kind?: "toggle" | "action" };
+const groups: { title: string; rows: Row[] }[] = [
+  { title: "ACCOUNT", rows: [
+    {name:"Personal information",desc:"Review the details linked to your account",kind:"action"},
+    {name:"Email address",desc:"Change your sign-in email",kind:"action"},
+    {name:"Phone number",desc:"Add or update your contact number",kind:"action"},
+    {name:"Change password",desc:"Update your account password securely",kind:"action"},
+    {name:"Connected Google account",desc:"Review linked sign-in providers",kind:"action"},
+    {name:"Account verification",desc:"Check your email and account verification status",kind:"action"}
+  ]},
+  { title: "APP PREFERENCES", rows: [
+    {name:"Appearance and theme",desc:"Use the light or dark appearance"},
+    {name:"Language and region",desc:"Choose your display language and region",kind:"action"},
+    {name:"Accessibility",desc:"Reduce motion and improve readability"},
+    {name:"Media and data usage",desc:"Manage media loading and data use",kind:"action"},
+    {name:"Content preferences",desc:"Choose the content you want to see"},
+    {name:"Auto-play videos",desc:"Play videos automatically when available"},
+    {name:"Download preferences",desc:"Prefer Wi-Fi for automatic downloads"}
+  ]},
+  { title: "NOTIFICATIONS", rows: [
+    {name:"New messages",desc:"Messages and conversation requests"},
+    {name:"Comments and replies",desc:"Replies to your comments and posts"},
+    {name:"Likes and reactions",desc:"Reactions to your content"},
+    {name:"Mentions",desc:"When someone mentions your account"},
+    {name:"Booking updates",desc:"Booking requests, confirmations and reminders"},
+    {name:"Gallery uploads",desc:"When new photos are delivered"},
+    {name:"Payment updates",desc:"Receipts, deposits and payment status"},
+    {name:"Promotions and announcements",desc:"Offers and studio announcements"},
+    {name:"Account and security alerts",desc:"Important account and sign-in notices"},
+    {name:"Important service updates",desc:"Changes that affect your Dignified Media experience"},
+    {name:"Notification schedule",desc:"Pause non-urgent notifications during quiet hours"}
+  ]},
+  { title: "PRIVACY & SECURITY", rows: [
+    {name:"Profile visibility",desc:"Control profile visibility"},
+    {name:"Privacy controls",desc:"Review sharing and account privacy"},
+    {name:"Blocked users",desc:"Manage accounts you have blocked",kind:"action"},
+    {name:"Muted users",desc:"Manage accounts you have muted",kind:"action"},
+    {name:"Login alerts",desc:"Receive alerts for new sign-ins"},
+    {name:"Devices and active sessions",desc:"Review and revoke other signed-in sessions",kind:"action"},
+    {name:"Two-factor authentication",desc:"Review additional sign-in protection",kind:"action"},
+    {name:"Download my data",desc:"Request a copy of your account information",kind:"action"},
+    {name:"Deactivate or delete account",desc:"Request account closure securely",kind:"action"}
+  ]},
+  { title: "HELP & SUPPORT", rows: [
+    {name:"Help centre and FAQs",desc:"Answers to common questions",kind:"action"},
+    {name:"Contact support",desc:"Speak with the Dignified Media team",kind:"action"},
+    {name:"Report a problem",desc:"Tell us about an issue",kind:"action"},
+    {name:"Send feedback",desc:"Share an idea to improve the app",kind:"action"}
+  ]},
+  { title: "ABOUT DIGNIFIED MEDIA", rows: [
+    {name:"About Dignified Media",desc:"Our studio and services",kind:"action"},
+    {name:"Terms and conditions",desc:"Read the terms that apply to your account",kind:"action"},
+    {name:"Privacy policy",desc:"How account information is handled",kind:"action"},
+    {name:"Check for updates",desc:"Check for an available app update",kind:"action"},
+    {name:"App version",desc:"Installed application version",kind:"action"}
+  ]}
+];
+
+const defaults: Preferences = {
+  "Appearance and theme":"light", "Accessibility":false, "Content preferences":true,
+  "Auto-play videos":false, "Download preferences":"wifi",
+  "New messages":true,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
+  "Booking updates":true,"Gallery uploads":true,"Payment updates":true,
+  "Promotions and announcements":false,"Account and security alerts":true,
+  "Important service updates":true,"Notification schedule":false,"Profile visibility":"private",
+  "Login alerts":true
+};
 
 export function SettingsScreen({ onBack }: Props) {
-  const [enabled, setEnabled] = useState<Record<string, boolean>>({
-    "Booking updates":true,"Gallery delivery alerts":true,"Correction updates":true,"Payment receipts":true,
-    "Automatic downloads":false,"Photo sharing":true,"Archive reminders":true,"Login alerts":true,
-    "Promotional messages":false,"Product announcements":false
-  });
-  const [expanded, setExpanded] = useState("BOOKING & STUDIO");
-  const toggle = (key:string) => setEnabled(v => ({...v,[key]:!v[key]}));
-  const action = (name:string) => {
-    if (name === "Storage subscription") Alert.alert(name,"Your storage plan details will appear here when subscription management is enabled.");
-    else if (name === "Dignified Coins") Alert.alert(name,"Your Dignified Coins balance and activity will appear here.");
-    else if (name === "Active sessions") Alert.alert(name,"Session management is not yet connected. You can sign out of this device below.");
-    else if (name === "Blocked contacts") Alert.alert(name,"Your blocked contacts list will appear here.");
-    else if (name === "Quiet hours") Alert.alert(name,"Quiet hours scheduling will be available in a future update.");
-    else Alert.alert(name,"This setting will be connected to your account preferences in the next backend integration.");
-  };
-  const logout = () => Alert.alert("Log out","Are you sure you want to sign out of Dignified Media?",[
-    {text:"Cancel",style:"cancel"},
-    {text:"Log out",style:"destructive",onPress:()=>{ void getSupabaseClient().auth.signOut().then(({error})=>{if(error) Alert.alert("Unable to log out",error.message);}); }}
-  ]);
+  const { user } = useAuth();
+  const [prefs,setPrefs] = useState<Preferences>(defaults);
+  const [expanded,setExpanded] = useState("ACCOUNT");
+  const [busy,setBusy] = useState(false);
+  const [modal,setModal] = useState<{title:string;field:string;secure?:boolean}|null>(null);
+  const [value,setValue] = useState("");
+  const [saving,setSaving] = useState(false);
+  const version = Constants.expoConfig?.version ?? "Unavailable";
+  const googleLinked = useMemo(()=>!!user?.identities?.some(i=>i.provider==="google"),[user]);
+
+  useEffect(()=>{
+    const stored = user?.user_metadata?.dignified_settings;
+    if(stored && typeof stored==="object") setPrefs({...defaults,...stored});
+  },[user?.id]);
+
+  async function savePreference(key:string,next:boolean|string) {
+    const previous=prefs[key];
+    const nextPrefs={...prefs,[key]:next};
+    setPrefs(nextPrefs);
+    if(!user) return;
+    setSaving(true);
+    const {error}=await getSupabaseClient().auth.updateUser({data:{dignified_settings:nextPrefs}});
+    setSaving(false);
+    if(error){setPrefs(v=>({...v,[key]:previous??false}));Alert.alert("Preference not saved",error.message);}
+  }
+
+  function openInput(title:string,field:string,secure=false) {
+    setValue("");setModal({title,field,secure});
+  }
+
+  async function submitInput() {
+    if(!modal||!value.trim()) return;
+    const supabase=getSupabaseClient();setBusy(true);
+    try {
+      if(modal.field==="email") {
+        const {error}=await supabase.auth.updateUser({email:value.trim()});if(error)throw error;
+        Alert.alert("Confirm your new email","Supabase has sent a confirmation message if email-change confirmation is enabled.");
+      } else if(modal.field==="phone") {
+        const {error}=await supabase.auth.updateUser({phone:value.trim()});if(error)throw error;
+        Alert.alert("Verify your phone","Complete the SMS verification flow to finish changing your phone number.");
+      } else if(modal.field==="password") {
+        if(value.length<8) throw new Error("Use at least 8 characters for your password.");
+        const {error}=await supabase.auth.updateUser({password:value});if(error)throw error;
+        Alert.alert("Password updated","Your password has been changed.");
+      } else if(modal.field==="name") {
+        const {error}=await supabase.auth.updateUser({data:{display_name:value.trim()}});if(error)throw error;
+        Alert.alert("Profile updated","Your display name has been saved.");
+      }
+      setModal(null);
+    } catch(e) { Alert.alert("Could not update account",e instanceof Error?e.message:"Please try again."); }
+    finally {setBusy(false);}
+  }
+
+  async function action(name:string) {
+    const supabase=getSupabaseClient();
+    if(name==="Personal information") {
+      Alert.alert("Personal information", "Name: "+(user?.user_metadata?.display_name||user?.user_metadata?.full_name||"Not set")+"\nEmail: "+(user?.email||"Not available")+"\nPhone: "+(user?.phone||"Not set"),[
+        {text:"Edit name",onPress:()=>openInput("Update display name","name")},
+        {text:"Close",style:"cancel"}
+      ]);
+    } else if(name==="Email address") openInput("Change email address","email");
+    else if(name==="Phone number") openInput("Update phone number","phone");
+    else if(name==="Change password") openInput("Set a new password","password",true);
+    else if(name==="Connected Google account") {
+      Alert.alert("Connected Google account",googleLinked?"A Google identity is linked to this account.":"No Google identity is currently linked.",[{text:"OK"}]);
+    } else if(name==="Account verification") {
+      Alert.alert("Account verification",user?.email_confirmed_at?"Your email address is verified.":"Your email address has not been confirmed yet.");
+    } else if(name==="Devices and active sessions") {
+      Alert.alert("Active sessions","Supabase does not expose a complete device/session inventory to this mobile client. You can revoke other sessions now.",[
+        {text:"Cancel",style:"cancel"},
+        {text:"Sign out other sessions",style:"destructive",onPress:async()=>{const {error}=await supabase.auth.signOut({scope:"others"});if(error)Alert.alert("Could not revoke sessions",error.message);else Alert.alert("Sessions revoked","Other sessions have been signed out.");}}
+      ]);
+    } else if(name==="Two-factor authentication") {
+      const {data,error}=await supabase.auth.mfa.listFactors();
+      if(error) Alert.alert("Two-factor authentication",error.message);
+      else Alert.alert("Two-factor authentication",data.totp?.some(f=>f.status==="verified")?"A verified authenticator factor is enabled.":"No verified authenticator factor is enabled. Enrollment needs the secure verification step before it can be activated.");
+    } else if(name==="Download my data") {
+      Alert.alert("Data export","A complete export must be generated by a server-side endpoint so private records can be collected safely. This export endpoint is not configured yet.");
+    } else if(name==="Deactivate or delete account") {
+      Alert.alert("Account closure","Account deletion requires a server-side request that verifies the current user and recent authentication. No deletion will be attempted from the public app.",[{text:"Cancel",style:"cancel"},{text:"Contact support",onPress:()=>void Linking.openURL("mailto:support@dignifiedmedia.com.ng?subject=Account%20closure%20request")}]);
+    } else if(name==="Blocked users"||name==="Muted users") {
+      Alert.alert(name,"The account-management interface is not connected to a blocked/muted-users service yet.");
+    } else if(name==="Help centre and FAQs") void Linking.openURL("https://dignifiedmedia.com.ng");
+    else if(name==="Contact support") void Linking.openURL("mailto:support@dignifiedmedia.com.ng");
+    else if(name==="Report a problem"||name==="Send feedback") void Linking.openURL("mailto:support@dignifiedmedia.com.ng?subject="+encodeURIComponent(name));
+    else if(name==="Terms and conditions"||name==="Privacy policy"||name==="About Dignified Media") Alert.alert(name,"The official "+name.toLowerCase()+" destination has not yet been configured in the app.");
+    else if(name==="Check for updates") {
+      try {const updates=await import("expo-updates");if(updates.isEnabled){const result=await updates.checkForUpdateAsync();if(result.isAvailable){await updates.fetchUpdateAsync();Alert.alert("Update ready","The update has been downloaded. Restart the app to apply it.");}else Alert.alert("You're up to date","No new app update is available.");}else Alert.alert("Updates unavailable","Over-the-air updates are not enabled for this build.");}
+      catch(e){Alert.alert("Update check failed",e instanceof Error?e.message:"Please try again.");}
+    } else if(name==="App version") Alert.alert("App version",version);
+  }
+
+  function logout() {
+    Alert.alert("Log out","Sign out of your Dignified Media account on this device?",[
+      {text:"Cancel",style:"cancel"},
+      {text:"Log out",style:"destructive",onPress:async()=>{const {error}=await getSupabaseClient().auth.signOut();if(error)Alert.alert("Unable to log out",error.message);}}
+    ]);
+  }
+
   return <SafeAreaView style={s.page}>
-    <View style={s.header}><Pressable onPress={onBack}><Text style={s.back}>‹  BACK</Text></Pressable><Text style={s.title}>Settings</Text><Text style={s.sub}>Your account, memories and preferences</Text></View>
+    <View style={s.header}><Pressable onPress={onBack}><Text style={s.back}>‹  BACK</Text></Pressable><Text style={s.title}>Settings</Text><Text style={s.sub}>Manage your Dignified Media experience</Text></View>
     <ScrollView contentContainerStyle={s.body}>
-      <View style={s.account}><View style={s.avatar}><Text style={s.avatarText}>DM</Text></View><View style={{flex:1}}><Text style={s.accountTitle}>Dignified Media</Text><Text style={s.muted}>Manage your studio experience</Text></View></View>
-      {groups.map(group=><View key={group.title} style={s.group}><Pressable style={s.groupHead} onPress={()=>setExpanded(v=>v===group.title?"":group.title)}><Text style={s.groupTitle}>{group.title}</Text><Text style={s.chevron}>{expanded===group.title?"−":"＋"}</Text></Pressable>{expanded===group.title&&group.rows.map(([name,desc])=><View key={name} style={s.row}><Pressable style={{flex:1}} onPress={()=>action(name)}><Text style={s.rowTitle}>{name}</Text><Text style={s.muted}>{desc}</Text></Pressable>{Object.prototype.hasOwnProperty.call(enabled,name)?<Switch value={!!enabled[name]} onValueChange={()=>toggle(name)} trackColor={{false:"#D8DCE3",true:C.gold}} thumbColor={C.white}/>:<Pressable onPress={()=>action(name)}><Text style={s.chevron}>›</Text></Pressable>}</View>)}</View>)}
-      <View style={s.group}><Text style={s.groupTitle}>SUPPORT & INFORMATION</Text>{["Help centre & FAQs","Contact studio support","Report a problem","Terms & conditions","Privacy policy","App version"].map(x=><Pressable key={x} style={s.linkRow} onPress={()=>action(x)}><Text style={s.rowTitle}>{x}</Text><Text style={s.chevron}>›</Text></Pressable>)}</View>
+      <View style={s.account}><View style={s.avatar}><Text style={s.avatarText}>DM</Text></View><View style={{flex:1}}><Text style={s.accountTitle}>{user?.user_metadata?.display_name||"Dignified Media"}</Text><Text style={s.accountSub}>{user?.email||"Guest account"}</Text></View></View>
+      {groups.map(group=><View key={group.title} style={s.group}>
+        <Pressable style={s.groupHead} onPress={()=>setExpanded(v=>v===group.title?"":group.title)}><View><Text style={s.groupTitle}>{group.title}</Text><Text style={s.groupHint}>{group.rows.length} settings</Text></View><Text style={s.chevron}>{expanded===group.title?"−":"＋"}</Text></Pressable>
+        {expanded===group.title&&group.rows.map(row=>{
+          const isToggle=row.kind!=="action" && typeof prefs[row.name]==="boolean";
+          return <View key={row.name} style={s.row}>
+            <Pressable style={{flex:1}} onPress={()=>isToggle?void savePreference(row.name,!prefs[row.name]):void action(row.name)}>
+              <Text style={s.rowTitle}>{row.name}</Text><Text style={s.muted}>{row.name==="App version"?"Installed version "+version:row.desc}</Text>
+            </Pressable>
+            {isToggle?<Switch value={!!prefs[row.name]} onValueChange={v=>void savePreference(row.name,v)} disabled={saving} trackColor={{false:"#D8DCE3",true:C.gold}} thumbColor={C.white}/>:<Pressable onPress={()=>void action(row.name)}><Text style={s.chevron}>›</Text></Pressable>}
+          </View>;
+        })}
+      </View>)}
       <Pressable onPress={logout} style={s.logout}><Text style={s.logoutText}>Log out</Text></Pressable>
       <Text style={s.footer}>DIGNIFIED MEDIA STUDIOS · YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
     </ScrollView>
+    <Modal transparent visible={!!modal} animationType="fade" onRequestClose={()=>setModal(null)}>
+      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"?"phone-pad":"default"} style={s.input}/><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
+    </Modal>
   </SafeAreaView>;
 }
+
 const s=StyleSheet.create({
- page:{flex:1,backgroundColor:C.canvas},header:{paddingHorizontal:22,paddingTop:16,paddingBottom:18,borderBottomWidth:1,borderBottomColor:C.border},back:{fontSize:11,fontWeight:"800",letterSpacing:1.5,color:C.gold},title:{fontSize:30,fontWeight:"700",color:C.navy,marginTop:12},sub:{fontSize:13,color:C.muted,marginTop:4},body:{padding:18,paddingBottom:44},account:{backgroundColor:C.navy,borderRadius:16,padding:17,flexDirection:"row",alignItems:"center",marginBottom:18},avatar:{width:46,height:46,borderRadius:23,backgroundColor:C.gold,alignItems:"center",justifyContent:"center",marginRight:13},avatarText:{color:C.navy,fontWeight:"900"},accountTitle:{color:C.white,fontSize:15,fontWeight:"800"},muted:{color:C.muted,fontSize:11,lineHeight:16,marginTop:4},group:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:15,marginBottom:13,overflow:"hidden"},groupHead:{paddingHorizontal:16,paddingVertical:15,flexDirection:"row",justifyContent:"space-between",alignItems:"center",backgroundColor:"#FAFAF8"},groupTitle:{fontSize:10,fontWeight:"900",letterSpacing:1.4,color:C.gold},chevron:{fontSize:22,color:C.gold,paddingHorizontal:4},row:{paddingHorizontal:16,paddingVertical:13,borderTopWidth:1,borderTopColor:C.border,flexDirection:"row",alignItems:"center",gap:10},rowTitle:{fontSize:13,fontWeight:"700",color:C.navy},linkRow:{paddingHorizontal:16,paddingVertical:14,borderTopWidth:1,borderTopColor:C.border,flexDirection:"row",justifyContent:"space-between",alignItems:"center"},logout:{borderWidth:1,borderColor:"#E6CACA",borderRadius:12,padding:15,alignItems:"center",marginTop:6},logoutText:{color:"#A33B3B",fontWeight:"800"},footer:{textAlign:"center",fontSize:9,letterSpacing:1.1,color:C.muted,marginTop:24}
+ page:{flex:1,backgroundColor:C.canvas},header:{paddingHorizontal:22,paddingTop:16,paddingBottom:18,borderBottomWidth:1,borderBottomColor:C.border},back:{fontSize:11,fontWeight:"800",letterSpacing:1.5,color:C.gold},title:{fontSize:30,fontWeight:"700",color:C.navy,marginTop:12},sub:{fontSize:13,color:C.muted,marginTop:4},body:{padding:18,paddingBottom:44},account:{backgroundColor:C.navy,borderRadius:16,padding:17,flexDirection:"row",alignItems:"center",marginBottom:18},avatar:{width:46,height:46,borderRadius:23,backgroundColor:C.gold,alignItems:"center",justifyContent:"center",marginRight:13},avatarText:{color:C.navy,fontWeight:"900"},accountTitle:{color:C.white,fontSize:15,fontWeight:"800"},accountSub:{color:"#D9DFE8",fontSize:11,marginTop:4},group:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:15,marginBottom:13,overflow:"hidden"},groupHead:{paddingHorizontal:16,paddingVertical:14,flexDirection:"row",justifyContent:"space-between",alignItems:"center",backgroundColor:"#FAFAF8"},groupTitle:{fontSize:10,fontWeight:"900",letterSpacing:1.4,color:C.gold},groupHint:{fontSize:10,color:C.muted,marginTop:4},chevron:{fontSize:22,color:C.gold,paddingHorizontal:4},row:{paddingHorizontal:16,paddingVertical:13,borderTopWidth:1,borderTopColor:C.border,flexDirection:"row",alignItems:"center",gap:10},rowTitle:{fontSize:13,fontWeight:"700",color:C.navy},muted:{color:C.muted,fontSize:11,lineHeight:16,marginTop:4},logout:{borderWidth:1,borderColor:"#E6CACA",borderRadius:12,padding:15,alignItems:"center",marginTop:6},logoutText:{color:"#A33B3B",fontWeight:"800"},footer:{textAlign:"center",fontSize:9,letterSpacing:1.1,color:C.muted,marginTop:24},modalShade:{flex:1,backgroundColor:"rgba(10,18,30,0.55)",justifyContent:"center",padding:22},modalCard:{backgroundColor:C.white,borderRadius:18,padding:20},modalTitle:{fontSize:18,fontWeight:"800",color:C.navy,marginBottom:16},input:{borderWidth:1,borderColor:C.border,borderRadius:11,paddingHorizontal:13,paddingVertical:13,color:C.navy,fontSize:14},modalActions:{flexDirection:"row",justifyContent:"flex-end",gap:10,marginTop:16},cancel:{padding:12},cancelText:{color:C.muted,fontWeight:"700"},confirm:{backgroundColor:C.navy,borderRadius:10,paddingHorizontal:20,paddingVertical:12,minWidth:82,alignItems:"center"},confirmText:{color:"#FFF",fontWeight:"800"}
 });
