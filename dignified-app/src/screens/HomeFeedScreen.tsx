@@ -229,7 +229,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       <Text style={styles.contributeCopy}>Client photographs are reviewed by our studio team before they can appear publicly.</Text>
       <TextInput value={contributionTitle} onChangeText={setContributionTitle} placeholder="Give your photograph a title (optional)" placeholderTextColor={B.muted} style={styles.contributeInput} />
       <TextInput value={contributionCaption} onChangeText={setContributionCaption} placeholder="Add a short caption (optional)" placeholderTextColor={B.muted} style={[styles.contributeInput,{height:72,textAlignVertical:"top"}]} multiline />
-      {selectedAsset ? <Image source={{uri:selectedAsset.uri}} style={styles.selectedPreview} /> : null}
+      {selectedAsset ? (selectedAsset.type === "video" ? <FeedVideo source={{uri:selectedAsset.uri}} style={styles.selectedPreview} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/> : <Image source={{uri:selectedAsset.uri}} style={styles.selectedPreview} />) : null}
       <View style={{flexDirection:"row",gap:9,flexWrap:"wrap"}}>
         <Pressable onPress={() => void chooseContribution()} style={styles.chooseButton}><Text style={styles.chooseButtonText}>{selectedAsset ? "CHANGE PHOTOGRAPH" : "CHOOSE PHOTOGRAPH"}</Text></Pressable>
         {selectedAsset ? <Pressable disabled={submitting} onPress={submitContribution} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? "SUBMITTING…" : "SUBMIT FOR REVIEW"}</Text></Pressable> : null}
