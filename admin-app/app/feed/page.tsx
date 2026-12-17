@@ -24,6 +24,7 @@ export default function FeedAdminPage() {
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
   const [categoryId, setCategoryId] = useState("");
+  const [featured, setFeatured] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -68,7 +69,7 @@ export default function FeedAdminPage() {
       const { data: post, error: postError } = await supabase.from("feed_posts").insert({
         brand: "studio", created_by: user.id, source: "admin", post_type: "photography",
         title: title.trim(), caption: caption.trim(), category_id: categoryId || null,
-        status: "draft", is_featured: false, published_at: null
+        status: "draft", is_featured: featured, published_at: null
       }).select("id").single();
       if (postError) throw postError;
       const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
@@ -79,7 +80,7 @@ export default function FeedAdminPage() {
       if (media.error) throw media.error;
       const update = await supabase.from("feed_posts").update({ status: "published", published_at: new Date().toISOString() }).eq("id", post.id);
       if (update.error) throw update.error;
-      setTitle(""); setCaption(""); setFile(null); setMessage("Publication is live."); await load();
+      setTitle(""); setCaption(""); setFile(null); setFeatured(false); setMessage("Publication is live."); await load();
     } catch (e) { setMessage(e instanceof Error ? e.message : "Publication failed."); }
     finally { setBusy(false); }
   };
@@ -128,9 +129,9 @@ export default function FeedAdminPage() {
   return <main style={pageStyle}>
     <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}><div><small style={{ color: "#A47A2D", letterSpacing: 2, fontWeight: 800 }}>DIGNIFIED MEDIA STUDIOS</small><h1 style={{ margin: "8px 0", font: "40px Georgia,serif", color: "#101D35" }}>Feed publishing</h1><p style={{ color: "#747B89", marginTop: 0 }}>Curate studio photography and review client contributions.</p></div><button onClick={logout} style={buttonStyle}>Sign out</button></header>
     {message && <p role="status" style={{ ...card, color: "#765E2E" }}>{message}</p>}
-    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Publish studio photography</h2><form onSubmit={publish}><label style={labelStyle}>Title<input value={title} onChange={e => setTitle(e.target.value)} required style={fieldStyle} /></label><label style={labelStyle}>Caption<textarea value={caption} onChange={e => setCaption(e.target.value)} rows={3} style={fieldStyle} /></label><label style={labelStyle}>Category<select value={categoryId} onChange={e => setCategoryId(e.target.value)} style={fieldStyle}><option value="">Choose category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label style={labelStyle}>Photograph or video<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" onChange={e => setFile(e.target.files?.[0] ?? null)} required style={fieldStyle} /></label><button disabled={busy} style={buttonStyle}>{busy ? "Publishing…" : "Publish to home feed"}</button></form></section>
+    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Publish studio photography</h2><form onSubmit={publish}><label style={labelStyle}>Title<input value={title} onChange={e => setTitle(e.target.value)} required style={fieldStyle} /></label><label style={labelStyle}>Caption<textarea value={caption} onChange={e => setCaption(e.target.value)} rows={3} style={fieldStyle} /></label><label style={labelStyle}>Category<select value={categoryId} onChange={e => setCategoryId(e.target.value)} style={fieldStyle}><option value="">Choose category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 9 }}><input type="checkbox" checked={featured} onChange={e => setFeatured(e.target.checked)} /> Feature this publication on the home feed</label><label style={labelStyle}>Photograph or video<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" onChange={e => setFile(e.target.files?.[0] ?? null)} required style={fieldStyle} /></label><button disabled={busy} style={buttonStyle}>{busy ? "Publishing…" : "Publish to home feed"}</button></form></section>
     <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Client submissions · {submissions.length} awaiting review</h2>{submissions.length === 0 ? <p style={{ color: "#747B89" }}>No client submissions awaiting review.</p> : submissions.map(s => <article key={s.id} style={{ borderTop: "1px solid #E2E5EA", padding: "15px 0" }}><b>{s.post?.title || "Client contribution"}</b><p style={{ color: "#747B89", fontSize: 13 }}>{s.post?.caption}</p><div style={{ display: "flex", gap: 10 }}><button disabled={busy} onClick={() => void review(s,true)} style={buttonStyle}>Approve & publish</button><button disabled={busy} onClick={() => void review(s,false)} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>Reject</button></div></article>)}</section>
-    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Recent publications</h2>{posts.map(p => <div key={p.id} style={{ borderTop: "1px solid #E2E5EA", padding: "12px 0", display: "flex", justifyContent: "space-between", gap: 12 }}><span><b>{p.title || "Untitled publication"}</b><small style={{ display: "block", color: "#747B89", marginTop: 4 }}>{p.status} · {new Date(p.created_at).toLocaleDateString()}</small></span><button disabled={busy || p.status === "archived"} onClick={async () => { if (!supabase) return; await supabase.from("feed_posts").update({ status: "archived" }).eq("id", p.id); await load(); }} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>Archive</button></div>)}</section>
+    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Recent publications</h2>{posts.map(p => <div key={p.id} style={{ borderTop: "1px solid #E2E5EA", padding: "12px 0", display: "flex", justifyContent: "space-between", gap: 12 }}><span><b>{p.title || "Untitled publication"}</b><small style={{ display: "block", color: "#747B89", marginTop: 4 }}>{p.status} · {new Date(p.created_at).toLocaleDateString()}</small></span><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button disabled={busy || p.status !== "published"} onClick={async () => { if (!supabase) return; await supabase.from("feed_posts").update({ is_featured: !p.is_featured }).eq("id", p.id); await load(); }} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>{p.is_featured ? "Unfeature" : "Feature"}</button><button disabled={busy || p.status === "archived"} onClick={async () => { if (!supabase) return; await supabase.from("feed_posts").update({ status: "archived" }).eq("id", p.id); await load(); }} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>Archive</button></div></div>)}</section>
   </main>;
 }
 
