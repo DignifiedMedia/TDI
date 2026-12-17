@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Animated, Easing, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as WebBrowser from "expo-web-browser";
 import * as Linking from "expo-linking";
-import { createClient } from "@dignified/shared/supabase";
+import { getSupabaseClient } from "@dignified/shared/supabase";
 WebBrowser.maybeCompleteAuthSession();
 
 export function AuthScreen({ onSkip }: { onSkip?: () => void }) {
@@ -15,7 +15,7 @@ export function AuthScreen({ onSkip }: { onSkip?: () => void }) {
     if (mode === "signup" && !name.trim()) return Alert.alert("Name required", "Enter your full name to create an account.");
     setBusy(true);
     try {
-      const supabase = createClient();
+      const supabase = getSupabaseClient();
       const result = mode === "signup"
         ? await supabase.auth.signUp({ email: email.trim(), password, options: { data: { display_name: name.trim(), full_name: name.trim() } } })
         : await supabase.auth.signInWithPassword({ email: email.trim(), password });
@@ -27,7 +27,7 @@ export function AuthScreen({ onSkip }: { onSkip?: () => void }) {
   async function googleSignIn() {
     setBusy(true);
     try {
-      const supabase = createClient(); const redirectTo = Linking.createURL("auth/callback");
+      const supabase = getSupabaseClient(); const redirectTo = Linking.createURL("auth/callback");
       const { data, error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo, skipBrowserRedirect: true } });
       if (error) throw error;
       if (!data.url) throw new Error("Google sign-in URL was not returned.");
@@ -49,7 +49,7 @@ export function AuthScreen({ onSkip }: { onSkip?: () => void }) {
   async function resetPassword() {
     if (!email.trim()) return Alert.alert("Email required", "Enter your email address first.");
     setBusy(true);
-    try { const { error } = await createClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL("reset-password") }); if (error) throw error; Alert.alert("Check your email", "If an account exists for this address, a reset link has been sent."); }
+    try { const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email.trim(), { redirectTo: Linking.createURL("reset-password") }); if (error) throw error; Alert.alert("Check your email", "If an account exists for this address, a reset link has been sent."); }
     catch (error) { Alert.alert("Could not send reset link", error instanceof Error ? error.message : "Please try again."); }
     finally { setBusy(false); }
   }
