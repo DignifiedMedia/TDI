@@ -124,6 +124,7 @@ export default function FeedAdminPage() {
         const { data: media, error: mediaError } = await supabase.from("feed_media").select("id,storage_path,media_type").eq("post_id", submission.post_id);
         if (mediaError) throw mediaError;
         for (const item of media ?? []) {
+          if (item.storage_path.startsWith("client-approved/")) continue;
           const downloaded = await supabase.storage.from("feed-submissions").download(item.storage_path);
           if (downloaded.error) throw downloaded.error;
           const name = item.storage_path.split("/").pop() || item.id;
