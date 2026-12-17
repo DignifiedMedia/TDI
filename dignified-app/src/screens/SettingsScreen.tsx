@@ -84,6 +84,7 @@ export function SettingsScreen({ onBack }: Props) {
   const [busy,setBusy] = useState(false);
   const [modal,setModal] = useState<{title:string;field:string;secure?:boolean}|null>(null);
   const [value,setValue] = useState("");
+  const [currentPassword,setCurrentPassword] = useState("");
   const [saving,setSaving] = useState(false);
   const version = Constants.expoConfig?.version ?? "Unavailable";
   const googleLinked = useMemo(()=>!!user?.identities?.some(i=>i.provider==="google"),[user]);
@@ -105,7 +106,7 @@ export function SettingsScreen({ onBack }: Props) {
   }
 
   function openInput(title:string,field:string,secure=false) {
-    setValue("");setModal({title,field,secure});
+    setValue("");setCurrentPassword("");setModal({title,field,secure});
   }
 
   async function submitInput() {
@@ -119,7 +120,9 @@ export function SettingsScreen({ onBack }: Props) {
         const {error}=await supabase.auth.updateUser({phone:value.trim()});if(error)throw error;
         Alert.alert("Verify your phone","Complete the SMS verification flow to finish changing your phone number.");
       } else if(modal.field==="password") {
-        if(value.length<8) throw new Error("Use at least 8 characters for your password.");
+        if(value.length<8) throw new Error("Use at least 8 characters for your new password.");
+        if(!user?.email||!currentPassword) throw new Error("Enter your current password to re-authenticate before changing it.");
+        const reauth=await supabase.auth.signInWithPassword({email:user.email,password:currentPassword});if(reauth.error)throw reauth.error;
         const {error}=await supabase.auth.updateUser({password:value});if(error)throw error;
         Alert.alert("Password updated","Your password has been changed.");
       } else if(modal.field==="name") {
@@ -209,7 +212,7 @@ export function SettingsScreen({ onBack }: Props) {
       <Text style={s.footer}>DIGNIFIED MEDIA STUDIOS · YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
     </ScrollView>
     <Modal transparent visible={!!modal} animationType="fade" onRequestClose={()=>setModal(null)}>
-      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"?"phone-pad":"default"} style={s.input}/><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
+      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><>{modal?.field==="password"&&<TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" secureTextEntry style={[s.input,{marginBottom:10}]}/>}<TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"?"phone-pad":"default"} style={s.input}/></><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()||(modal?.field==="password"&&!currentPassword.trim())} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
     </Modal>
   </SafeAreaView>;
 }
