@@ -90,7 +90,6 @@ jobs:
         working-directory: tdi-app/android
         env:
           NODE_ENV: production
-          GRADLE_OPTS: -Dorg.gradle.jvmargs=-Xmx4g\\ -XX:MaxMetaspaceSize=1g
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleDebug
