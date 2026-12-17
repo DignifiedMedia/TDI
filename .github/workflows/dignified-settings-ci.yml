@@ -1,0 +1,48 @@
+name: Dignified Settings Checks
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "dignified-app/**"
+      - "admin-app/**"
+      - "shared/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/dignified-settings-ci.yml"
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "dignified-app/**"
+      - "admin-app/**"
+      - "shared/**"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/dignified-settings-ci.yml"
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - name: Install workspace dependencies
+        run: pnpm install --no-frozen-lockfile
+      - name: Typecheck Dignified Media client
+        run: pnpm --dir dignified-app typecheck
+      - name: Typecheck admin app
+        run: pnpm --dir admin-app typecheck
+      - name: Build admin app
+        run: pnpm --dir admin-app build
+      - name: Validate Dignified Media Expo config
+        working-directory: dignified-app
+        env:
+          NODE_ENV: production
+        run: pnpm exec expo config --json > /tmp/dignified-expo-config.json && node -e "const c=require('/tmp/dignified-expo-config.json'); if(!c.android?.package) throw new Error('Android package missing'); console.log('Valid Expo config:',c.name,c.android.package)"
