@@ -21,7 +21,7 @@ function HomeIndex() {
   const [settings, setSettings] = useState(false);
   const screen = settings ? <SettingsScreen onBack={() => setSettings(false)} /> : booking ? <Booking onClose={() => setBooking(false)} /> : tab === "Home" ? <Home onBook={() => setBooking(true)} /> : tab === "Gallery" ? <Gallery /> : tab === "Chat" ? <Chat /> : <Profile onSettings={() => setSettings(true)} />;
   return <SafeAreaView style={s.page}>
-    {!settings && <View style={s.top}><Text style={s.brand}>DIGNIFIED</Text><Text style={s.topMeta}>MEDIA STUDIOS</Text></View>}
+    {!settings && tab !== "Home" && <View style={s.top}><Text style={s.brand}>DIGNIFIED</Text><Text style={s.topMeta}>MEDIA STUDIOS</Text></View>}
     <View style={s.screen}>{screen}</View>
     {!booking && !settings && <View style={s.nav}>{(["Home","Gallery","Chat","Profile"] as Tab[]).map((item) => <Pressable key={item} onPress={() => setTab(item)} style={s.navItem}><Text style={[s.navIcon,tab===item&&s.navActive]}>{item==="Home"?"⌂":item==="Gallery"?"▧":item==="Chat"?"◌":"○"}</Text><Text style={[s.navText,tab===item&&s.navActive]}>{item}</Text></Pressable>)}</View>}
     {!booking && !settings && <Pressable onPress={() => setBooking(true)} style={s.fab}><Text style={s.fabText}>＋  Book</Text></Pressable>}
