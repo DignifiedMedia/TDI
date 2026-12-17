@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Linking, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import Constants from "expo-constants";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Updates from "expo-updates";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { theme } from "@dignified/shared/theme";
@@ -95,19 +96,41 @@ export function SettingsScreen({ onBack }: Props) {
   const googleLinked = useMemo(()=>!!user?.identities?.some(i=>i.provider==="google"),[user]);
 
   useEffect(()=>{
-    const stored = user?.user_metadata?.dignified_settings;
-    if(stored && typeof stored==="object") setPrefs({...defaults,...stored});
-  },[user?.id]);
+    let active=true;
+    const loadPreferences=async()=>{
+      try {
+        const local=await AsyncStorage.getItem(`dignified.settings.v1:${user?.id??"guest"}`);
+        const localPrefs=local?JSON.parse(local) as Preferences:{};
+        const remote=user?.user_metadata?.dignified_settings;
+        if(active) setPrefs({...defaults,...localPrefs,...(remote&&typeof remote==="object"?remote:{})});
+      } catch {
+        const remote=user?.user_metadata?.dignified_settings;
+        if(active&&remote&&typeof remote==="object") setPrefs({...defaults,...remote});
+      }
+    };
+    void loadPreferences();
+    return ()=>{active=false;};
+  },[user?.id,user?.user_metadata?.dignified_settings]);
 
   async function savePreference(key:string,next:boolean|string) {
     const previous=prefs[key];
     const nextPrefs={...prefs,[key]:next};
     setPrefs(nextPrefs);
-    if(!user) return;
     setSaving(true);
-    const {error}=await getSupabaseClient().auth.updateUser({data:{dignified_settings:nextPrefs}});
-    setSaving(false);
-    if(error){setPrefs(v=>({...v,[key]:previous??false}));Alert.alert("Preference not saved",error.message);}
+    try {
+      await AsyncStorage.setItem(`dignified.settings.v1:${user?.id??"guest"}`,JSON.stringify(nextPrefs));
+      if(user) {
+        const {error}=await getSupabaseClient().auth.updateUser({data:{dignified_settings:nextPrefs}});
+        if(error) throw error;
+      }
+    } catch(e) {
+      setPrefs(v=>({...v,[key]:previous??false}));
+      try {
+        const rollback={...nextPrefs,[key]:previous??false};
+        await AsyncStorage.setItem(`dignified.settings.v1:${user?.id??"guest"}`,JSON.stringify(rollback));
+      } catch {}
+      Alert.alert("Preference not saved",e instanceof Error?e.message:"Please try again.");
+    } finally {setSaving(false);}
   }
 
   function openInput(title:string,field:string,secure=false) {
