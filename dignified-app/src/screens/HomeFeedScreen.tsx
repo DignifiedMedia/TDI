@@ -55,7 +55,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
         .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).range(0, 29);
       const { data, error: queryError } = await query;
       if (queryError) throw queryError;
-      setPosts((data ?? []) as unknown as FeedPost[]);\n      void AsyncStorage.setItem("dignified-media-public-feed-v1", JSON.stringify(data ?? []));
+      setPosts((data ?? []) as unknown as FeedPost[]);
+      void AsyncStorage.setItem("dignified-media-public-feed-v1", JSON.stringify(data ?? []));
       setHasMore((data ?? []).length === 30);
       const [mine, configuredSections] = await Promise.all([
         user ? supabase.from("feed_submissions").select("id,post_id,reviewed_at,consent_withdrawn_at,post:feed_posts(title,status)").eq("submitted_by",user.id).order("created_at",{ascending:false}).limit(10) : Promise.resolve({data:[],error:null}),
@@ -124,7 +125,9 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     const { error: trackError } = await supabase.from("feed_analytics").insert({ post_id: postId, user_id: user.id, event_type: eventType });
     if (trackError) console.warn("Feed analytics:", trackError.message);
   };
-  const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
+  const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("
+") + "
+Dignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
   const report = (post: FeedPost) => {
     if (!supabase || !user) { Alert.alert("Sign in required","Sign in to report a publication."); return; }
     Alert.alert("Report publication","Choose a reason",[
