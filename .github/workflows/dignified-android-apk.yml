@@ -1,0 +1,127 @@
+name: Dignified Media Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (for example v1.1.0). Leave blank to build an artifact only.'
+        required: false
+        type: string
+      release_name:
+        description: 'Optional GitHub Release title.'
+        required: false
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - "dignified-app/**"
+      - "shared/**"
+      - "pnpm-workspace.yaml"
+      - "package.json"
+      - ".github/workflows/dignified-android-apk.yml"
+  push:
+    branches: [main, 'test/**']
+    paths:
+      - "dignified-app/**"
+      - "shared/**"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/dignified-android-apk.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dignified-android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build standalone Dignified Media Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+
+      - name: Install workspace dependencies
+        run: pnpm install --filter @dignified/client... --no-frozen-lockfile
+
+      - name: Verify Expo SDK 52 native module versions
+        working-directory: dignified-app
+        run: |
+          node -e "const a=require('expo-modules-autolinking/package.json').version; const c=require('expo-modules-core/package.json').version; console.log({expoModulesAutolinking:a,expoModulesCore:c}); if(a!=='2.0.8'||c!=='2.2.3') process.exit(1)"
+
+      - name: Validate Dignified Media Expo configuration
+        working-directory: dignified-app
+        env:
+          NODE_ENV: production
+        run: |
+          pnpm exec expo config --json > /tmp/dignified-expo-config.json
+          node -e "const c=require('/tmp/dignified-expo-config.json'); if(!c.android?.package) throw new Error('Android package identifier missing'); if(c.name!=='Dignified Media') throw new Error('Unexpected app name: '+c.name); console.log('Expo config valid:', c.name, c.version, c.android.package)"
+
+      - name: Generate Android native project
+        working-directory: dignified-app
+        env:
+          NODE_ENV: production
+        run: pnpm exec expo prebuild --platform android --non-interactive --no-install
+
+      - name: Build standalone release APK
+        working-directory: dignified-app/android
+        env:
+          NODE_ENV: production
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleRelease
+
+      - name: Validate embedded JavaScript bundle and stage APK
+        run: |
+          APK="dignified-app/android/app/build/outputs/apk/release/app-release.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/Dignified-Media-Android.apk
+          unzip -t dist/Dignified-Media-Android.apk
+          unzip -l dist/Dignified-Media-Android.apk | grep -q 'AndroidManifest.xml'
+          if ! unzip -l dist/Dignified-Media-Android.apk | grep -Eq 'assets/index.android.bundle(\.hbc)?$'; then
+            echo "Standalone APK is missing its embedded JavaScript/Hermes bundle." >&2
+            exit 1
+          fi
+          echo "Dignified Media standalone APK built with embedded JavaScript bundle ($(du -h dist/Dignified-Media-Android.apk | cut -f1))." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload Dignified Media APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dignified-Media-Android-APK
+          path: dist/Dignified-Media-Android.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.release_name || inputs.release_tag }}
+          files: dist/Dignified-Media-Android.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true
