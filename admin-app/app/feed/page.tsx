@@ -77,7 +77,10 @@ export default function FeedAdminPage() {
 
   const publish = async (event: FormEvent) => {
     event.preventDefault();
-    if (!supabase || !user || files.length === 0) { setMessage("Choose at least one photograph or video before publishing."); return; }\n    if (postType === "video" && files.length > 1) { setMessage("A video publication can contain one video file."); return; }\n    if (scheduledAt && new Date(scheduledAt).getTime() <= Date.now()) { setMessage("Choose a future publication date and time."); return; }\n    if (publishUntil && new Date(publishUntil).getTime() <= (scheduledAt ? new Date(scheduledAt).getTime() : Date.now())) { setMessage("The unpublish date must be after the publication date."); return; }
+    if (!supabase || !user || files.length === 0) { setMessage("Choose at least one photograph or video before publishing."); return; }
+    if (postType === "video" && files.length > 1) { setMessage("A video publication can contain one video file."); return; }
+    if (scheduledAt && new Date(scheduledAt).getTime() <= Date.now()) { setMessage("Choose a future publication date and time."); return; }
+    if (publishUntil && new Date(publishUntil).getTime() <= (scheduledAt ? new Date(scheduledAt).getTime() : Date.now())) { setMessage("The unpublish date must be after the publication date."); return; }
     setBusy(true); setMessage("");
     try {
       const { data: post, error: postError } = await supabase.from("feed_posts").insert({
@@ -118,6 +121,8 @@ export default function FeedAdminPage() {
           if (uploaded.error) throw uploaded.error;
           const changed = await supabase.from("feed_media").update({ storage_path: destination }).eq("id", item.id);
           if (changed.error) throw changed.error;
+          const removedPrivateCopy = await supabase.storage.from("feed-submissions").remove([item.storage_path]);
+          if (removedPrivateCopy.error) throw removedPrivateCopy.error;
         }
       }
       const postUpdate = await supabase.from("feed_posts").update({
