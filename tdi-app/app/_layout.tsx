@@ -1,3 +1,4 @@
+import React from "react";
 import { Stack } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { AuthProvider } from "../src/auth/AuthProvider";
@@ -21,11 +22,13 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
   );
 }
 
+const RouterStack = Stack as unknown as React.ComponentType<any>;
+
 export default function RootLayout() {
   return (
     <AuthProvider>
       <StatusBar style="dark" />
-      <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#F7F7F5" } }} />
+      <RouterStack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: "#F7F7F5" } }} />
     </AuthProvider>
   );
 }
