@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, ActivityIndicator, Animated, Easing, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { getSupabaseClient } from "../../vendor/shared/supabase/client";
 import { useAuth } from "../auth/AuthProvider";
+import { AppUpdatePanel } from "../components/AppUpdatePanel";
 
-type SessionCategory = { id: string; name: string; description: string | null; price_kobo: number; duration_minutes: number };
+type SessionCategory = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
 type Booking = { id: string; starts_at: string; status: string; category_id: string | null };
 
-export function CustomerHome() {
+export function CustomerHome({ guestMode = false, onExitGuest }: { guestMode?: boolean; onExitGuest?: () => void }) {
   const { user } = useAuth();
   const [categories, setCategories] = useState<SessionCategory[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -28,28 +29,31 @@ export function CustomerHome() {
   }, [bookingReveal, showBooking]);
 
   const load = useCallback(async () => {
-    if (!user) return;
+    if (!user && !guestMode) return;
     setLoading(true);
     try {
       const supabase = getSupabaseClient();
-      const [categoryResult, bookingResult] = await Promise.all([
-        supabase.from("session_categories").select("id,name,description,price_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
-        supabase.from("bookings").select("id,starts_at,status,category_id").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false })
-      ]);
+      const categoryResult = await supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name");
       if (categoryResult.error) Alert.alert("Could not load shoot packages", categoryResult.error.message);
       else setCategories(categoryResult.data ?? []);
-      if (bookingResult.error) Alert.alert("Could not load bookings", bookingResult.error.message);
-      else setBookings(bookingResult.data ?? []);
+      if (user) {
+        const bookingResult = await supabase.from("bookings").select("id,starts_at,status,category_id").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false });
+        if (bookingResult.error) Alert.alert("Could not load bookings", bookingResult.error.message);
+        else setBookings(bookingResult.data ?? []);
+      } else {
+        setBookings([]);
+      }
     } catch (error) {
       Alert.alert("Connection problem", error instanceof Error ? error.message : "Please check your internet connection and try again.");
     } finally {
       setLoading(false);
     }
-  }, [user]);
+  }, [user, guestMode]);
 
   useEffect(() => { load(); }, [load]);
 
   async function requestBooking() {
+    if (guestMode) { Alert.alert("Sign in to book", "Create an account or sign in to request a photography session."); return; }
     if (!user || !selected) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) {
       return Alert.alert("Check your date and time", "Use YYYY-MM-DD for the date and 24-hour HH:MM for the time.");
@@ -69,6 +73,7 @@ export function CustomerHome() {
       const { error } = await getSupabaseClient().from("bookings").insert({
         client_id: user.id, brand: "studio", category_id: selected.id,
         starts_at: start.toISOString(), ends_at: end.toISOString(),
+        total_kobo: selected.price_kobo, deposit_due_kobo: selected.deposit_kobo,
         status: "requested"
       });
       if (error) throw error;
@@ -79,13 +84,14 @@ export function CustomerHome() {
     finally { setSaving(false); }
   }
 
-  async function signOut() { await getSupabaseClient().auth.signOut(); }
-  const displayName = user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "there";
+  async function signOut() { if (guestMode) { onExitGuest?.(); return; } await getSupabaseClient().auth.signOut(); }
+  const displayName = guestMode ? "Guest" : user?.user_metadata?.display_name || user?.user_metadata?.full_name || user?.email?.split("@")[0] || "there";
   const money = (kobo: number) => new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(kobo / 100);
 
-  return <SafeAreaView style={s.page}><View style={s.header}><Text style={s.brand}>TDI</Text><Pressable onPress={signOut}><Text style={s.logout}>Sign out</Text></Pressable></View>
+  return <SafeAreaView style={s.page}><View style={s.header}><Text style={s.brand}>DIGNIFIED MEDIA</Text><Pressable onPress={signOut}><Text style={s.logout}>{guestMode ? "Exit guest" : "Sign out"}</Text></Pressable></View>
     <ScrollView contentContainerStyle={s.body} showsVerticalScrollIndicator={false}><Animated.View style={{ opacity: entrance, transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [22, 0] }) }] }}>
-      <Text style={s.welcome}>Hello, {displayName}</Text><Text style={s.subtitle}>Your next great photograph starts here.</Text>
+      <Text style={s.welcome}>Hello, {displayName}</Text>{guestMode && <Text style={s.note}>You are browsing as a guest. Sign in is required to submit bookings.</Text>}<Text style={s.subtitle}>Your next great photograph starts here.</Text>
+      <AppUpdatePanel />
       <View style={s.hero}><Text style={s.kicker}>PHOTOGRAPHY, MADE PERSONAL</Text><Text style={s.heroTitle}>Let's plan your shoot.</Text><Text style={s.heroCopy}>Choose your session, request a time, and let our team take care of the rest.</Text><Pressable style={s.heroButton} onPress={() => setShowBooking(true)}><Text style={s.heroButtonText}>Book a shoot</Text></Pressable></View>
       {showBooking && <Animated.View style={[s.panel, { opacity: bookingReveal, transform: [{ translateY: bookingReveal.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }]} ><View style={s.panelHead}><Text style={s.section}>Request a shoot</Text><Pressable onPress={() => setShowBooking(false)}><Text style={s.close}>Close</Text></Pressable></View>
         <Text style={s.fieldLabel}>Choose a package</Text>

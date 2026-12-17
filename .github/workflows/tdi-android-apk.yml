@@ -2,6 +2,15 @@ name: TDI Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Release tag to publish (for example v1.0.1). Leave blank to build an artifact only.'
+        required: false
+        type: string
+      release_name:
+        description: 'Optional GitHub Release title.'
+        required: false
+        type: string
   pull_request:
     branches: [main]
     paths:
@@ -19,12 +28,17 @@ on:
       - ".github/workflows/tdi-android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: tdi-android-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
-    name: Build downloadable Android APK
+    name: Build downloadable Android APK (GitHub runner)
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -39,6 +53,17 @@ jobs:
         with:
           node-version: 20
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools platforms;android-35 build-tools;35.0.0
+
       - name: Install workspace dependencies
         run: pnpm install --filter @dignified/tdi... --no-frozen-lockfile
 
@@ -46,42 +71,53 @@ jobs:
         working-directory: tdi-app
         run: |
           node -e "const a=require('expo-modules-autolinking/package.json').version; const c=require('expo-modules-core/package.json').version; console.log({expoModulesAutolinking:a,expoModulesCore:c}); if(a!=='2.0.8'||c!=='2.2.3') process.exit(1)"
-      - name: Build Android APK with Expo EAS
+
+      - name: Validate Expo app configuration
         working-directory: tdi-app
         env:
-          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          NODE_ENV: production
         run: |
-          if [ -z "$EXPO_TOKEN" ]; then
-            echo "EXPO_TOKEN is not configured in GitHub repository secrets."
-            exit 1
-          fi
-          npx --yes eas-cli@latest build --platform android --profile preview --non-interactive --json > eas-build.json
-          BUILD_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.artifacts?.buildUrl || b?.buildDetailsPageUrl || '')")"
-          if [ -z "$BUILD_URL" ]; then
-            echo "EAS finished without returning an APK URL. Inspect the build logs."
-            cat eas-build.json
-            exit 1
-          fi
-          APK_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.artifacts?.buildUrl || '')")"
-          BUILD_PAGE_URL="$(node -e "const x=require('./eas-build.json'); const b=Array.isArray(x)?x[0]:x; console.log(b?.buildDetailsPageUrl || '')")"
-          if [ -z "$APK_URL" ]; then
-            echo "EAS completed but did not return a direct APK download URL."
-            cat eas-build.json
-            exit 1
-          fi
-          echo "APK_URL=$APK_URL" >> "$GITHUB_ENV"
-          echo "EAS_BUILD_PAGE_URL=$BUILD_PAGE_URL" >> "$GITHUB_STEP_SUMMARY"
-          echo "Downloading APK from EAS..."
-          curl --fail --location --retry 3 --output tdi-app.apk "$APK_URL"
-          test -s tdi-app.apk
-          unzip -t tdi-app.apk
-          unzip -l tdi-app.apk | grep -q 'AndroidManifest.xml'
-          echo "APK downloaded and validated ($(du -h tdi-app.apk | cut -f1))." >> "$GITHUB_STEP_SUMMARY"
+          pnpm exec expo config --json > /tmp/tdi-expo-config.json
+          node -e "const c=require('/tmp/tdi-expo-config.json'); if(!c.android?.package) throw new Error('Android package identifier missing'); if(!c.android?.permissions?.includes('android.permission.REQUEST_INSTALL_PACKAGES')) throw new Error('APK install permission missing'); console.log('Expo config valid:', c.name, c.version, c.android.package)"
+
+      - name: Generate Android native project
+        working-directory: tdi-app
+        env:
+          NODE_ENV: production
+        run: pnpm exec expo prebuild --platform android --non-interactive --no-install
+
+      - name: Build debug APK with Gradle
+        working-directory: tdi-app/android
+        env:
+          NODE_ENV: production
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --stacktrace assembleDebug
+
+      - name: Validate and stage APK
+        run: |
+          APK="tdi-app/android/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p dist
+          cp "$APK" dist/Dignified-Media-debug.apk
+          unzip -t dist/Dignified-Media-debug.apk
+          unzip -l dist/Dignified-Media-debug.apk | grep -q 'AndroidManifest.xml'
+          echo "APK built successfully ($(du -h dist/Dignified-Media-debug.apk | cut -f1))." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK to GitHub Actions
         uses: actions/upload-artifact@v4
         with:
-          name: TDI-Android-APK
-          path: tdi-app/tdi-app.apk
+          name: Dignified-Media-Android-APK
+          path: dist/Dignified-Media-debug.apk
           if-no-files-found: error
           retention-days: 30
+
+      - name: Publish APK to GitHub Releases
+        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.release_tag }}
+          name: ${{ inputs.release_name || inputs.release_tag }}
+          files: dist/Dignified-Media-debug.apk
+          generate_release_notes: true
+          fail_on_unmatched_files: true

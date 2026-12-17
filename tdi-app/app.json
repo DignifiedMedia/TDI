@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "TDI",
+    "name": "Dignified Media",
     "slug": "dignified",
     "scheme": "tdi",
     "version": "1.0.0",
@@ -18,7 +18,10 @@
       "fallbackToCacheTimeout": 0
     },
     "android": {
-      "package": "com.dignifiedmedia.tdi"
+      "package": "com.dignifiedmedia.tdi",
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "ios": {
       "bundleIdentifier": "com.dignifiedmedia.tdi"
