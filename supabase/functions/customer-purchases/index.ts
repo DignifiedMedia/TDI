@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
         if (!response.ok || !verified?.status || !tx || tx.status !== "success" ||
           Number(tx.amount) !== Number(order.amount_kobo) || tx.currency !== order.currency ||
           tx.reference !== order.provider_reference || String(tx.metadata?.order_id ?? "") !== order.id ||
-          String(tx.metadata?.user_id ?? "") !== auth.user.id) {
+          String(tx.metadata?.user_id ?? "") !== auth.user.id || String(tx.metadata?.order_type ?? "") !== order.order_type) {
           return reply({ error: "Transaction details do not match this purchase" }, 409);
         }
         const { error: paidError } = await admin.from("commerce_orders").update({ status: "paid", paid_at: new Date().toISOString() }).eq("id", order.id).eq("status", "pending");
@@ -105,7 +105,7 @@ Deno.serve(async (req: Request) => {
         const { error: subError } = await admin.from("storage_subscriptions").upsert({
           user_id: auth.user.id, plan_id: order.storage_plan_id, order_id: order.id,
           status: "active", started_at: start.toISOString(), ends_at: end.toISOString()
-        }, { onConflict: "order_id" });
+        }, { onConflict: "order_id", ignoreDuplicates: true });
         if (subError) return reply({ error: "Payment recorded; subscription activation is pending" }, 500);
       }
       return reply({ status: "success", order_id: order.id });
