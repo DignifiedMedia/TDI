@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import { Image as CachedImage } from "expo-image";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Video, ResizeMode } from "expo-av";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { useAuth } from "../auth/AuthProvider";
@@ -46,6 +47,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
 
   const load = useCallback(async () => {
+    try { const cached = await AsyncStorage.getItem("dignified-media-public-feed-v1"); if (cached) setPosts(JSON.parse(cached) as FeedPost[]); } catch { /* ignore invalid offline cache */ }
     if (!supabase) { setError("Connect the Supabase project to load studio publications."); setLoading(false); return; }
     try {
       setError("");
@@ -53,7 +55,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
         .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).range(0, 29);
       const { data, error: queryError } = await query;
       if (queryError) throw queryError;
-      setPosts((data ?? []) as unknown as FeedPost[]);
+      setPosts((data ?? []) as unknown as FeedPost[]);\n      void AsyncStorage.setItem("dignified-media-public-feed-v1", JSON.stringify(data ?? []));
       setHasMore((data ?? []).length === 30);
       const [mine, configuredSections] = await Promise.all([
         user ? supabase.from("feed_submissions").select("id,post_id,reviewed_at,consent_withdrawn_at,post:feed_posts(title,status)").eq("submitted_by",user.id).order("created_at",{ascending:false}).limit(10) : Promise.resolve({data:[],error:null}),
@@ -84,7 +86,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
         .range(posts.length, posts.length + 29);
       if (nextError) throw nextError;
       const next = (data ?? []) as unknown as FeedPost[];
-      setPosts(current => [...current, ...next]);
+      setPosts(current => { const combined=[...current,...next]; void AsyncStorage.setItem("dignified-media-public-feed-v1",JSON.stringify(combined)); return combined; });
       setHasMore(next.length === 30);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load more publications."); }
     finally { setLoadingMore(false); }
