@@ -161,6 +161,8 @@ create policy feed_posts_client_submission_read on public.feed_posts for select 
   using(source='client' and created_by=auth.uid());
 
 -- Explicit Data API grants complement RLS row policies.
+grant select on public.feed_categories to anon, authenticated;
+grant insert, update, delete on public.feed_categories to authenticated;
 grant select on public.feed_sections to anon, authenticated;
 grant insert, update, delete on public.feed_sections to authenticated;
 grant select, insert, update, delete on public.feed_comments to authenticated;
