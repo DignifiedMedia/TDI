@@ -151,5 +151,8 @@ create policy feed_media_public_read on public.feed_media for select to anon,aut
     and p.status='published' and p.visibility='public'
     and (p.published_at is null or p.published_at<=now())
     and (p.publish_until is null or p.publish_until>now())));
+create policy feed_submission_storage_staff_delete on storage.objects for delete to authenticated
+  using(bucket_id='feed-submissions' and public.is_studio_feed_moderator());
+
 create policy feed_posts_client_submission_read on public.feed_posts for select to authenticated
   using(source='client' and created_by=auth.uid());
