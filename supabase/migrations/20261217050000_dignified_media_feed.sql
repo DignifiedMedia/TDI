@@ -136,7 +136,7 @@ create policy feed_posts_public_read on public.feed_posts for select to anon,aut
 create policy feed_posts_owner_read on public.feed_posts for select to authenticated
   using(created_by=auth.uid() or public.is_studio_feed_moderator());
 create policy feed_posts_client_submit on public.feed_posts for insert to authenticated
-  with check(brand='studio' and source='client' and created_by=auth.uid() and status='pending_review');
+  with check(brand='studio' and source='client' and created_by=auth.uid() and status='pending_review' and not is_featured and post_type='photography' and booking_service_id is null);
 create policy feed_posts_staff_insert on public.feed_posts for insert to authenticated
   with check(brand='studio' and source='admin' and created_by=auth.uid() and public.is_studio_feed_moderator());
 create policy feed_posts_staff_update on public.feed_posts for update to authenticated
@@ -151,7 +151,7 @@ create policy feed_media_public_read on public.feed_media for select to anon,aut
 create policy feed_media_owner_or_staff_read on public.feed_media for select to authenticated
   using(exists(select 1 from public.feed_posts p where p.id=post_id and (p.created_by=auth.uid() or public.is_studio_feed_moderator())));
 create policy feed_media_client_add on public.feed_media for insert to authenticated
-  with check(exists(select 1 from public.feed_posts p where p.id=post_id and p.created_by=auth.uid() and p.source='client' and p.status='pending_review'));
+  with check(exists(select 1 from public.feed_posts p where p.id=post_id and p.created_by=auth.uid() and p.source='client' and p.status='pending_review') and storage_path like auth.uid()::text || '/%';
 create policy feed_media_client_delete_pending on public.feed_media for delete to authenticated
   using(exists(select 1 from public.feed_posts p where p.id=post_id and p.created_by=auth.uid() and p.source='client' and p.status='pending_review'));
 create policy feed_media_staff_manage on public.feed_media for all to authenticated
