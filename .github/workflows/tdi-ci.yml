@@ -44,6 +44,8 @@ jobs:
         run: pnpm --dir tdi-app exec expo export --platform android --output-dir /tmp/tdi-android-export
       - name: Type-check Dignified Media app
         run: pnpm --dir dignified-app typecheck
+      - name: Bundle Dignified Media Android JavaScript
+        run: pnpm --dir dignified-app exec expo export --platform android --output-dir /tmp/dignified-android-export
       - name: Type-check staff admin app
         run: pnpm --dir admin-app typecheck
       - name: Build staff admin app
