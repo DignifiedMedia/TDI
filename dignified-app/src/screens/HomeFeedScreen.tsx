@@ -13,6 +13,7 @@ type FeedPost = {
   media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
 };
 const FeedVideo = (props: any) => React.createElement(Video as any, props);
+const CachedImageView = (props: any) => React.createElement(CachedImage as any, props);
 const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", ink: "#172033", muted: "#747B89", line: "#E2E5EA" };
 const inspiration = [
   { title: "Portraits", category: "portraits", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop&q=85" },
@@ -192,7 +193,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     const imageStyle = [styles.postImage, index % 3 === 0 && styles.tallImage];
     return media?.media_type === "video"
       ? <FeedVideo source={{ uri }} style={imageStyle} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false} />
-      : <CachedImage source={{ uri }} style={imageStyle} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
+      : <CachedImageView source={{ uri }} style={imageStyle} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
   };
 
   return <View style={{flex:1,backgroundColor:B.white}}><ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
@@ -217,7 +218,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Explore services</Text><Text style={styles.sectionHint}>FIND YOUR MOMENT</Text></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.services}>
       {inspiration.map(item => <Pressable key={item.category} onPress={() => { setCategory(item.category); }} style={styles.service}>
-        <CachedImage source={{ uri: item.image }} style={styles.serviceImage} contentFit="cover" cachePolicy="disk" transition={180} /><Text style={styles.serviceName}>{item.title}</Text>
+        <CachedImageView source={{ uri: item.image }} style={styles.serviceImage} contentFit="cover" cachePolicy="disk" transition={180} /><Text style={styles.serviceName}>{item.title}</Text>
       </Pressable>)}
     </ScrollView>
 
@@ -233,7 +234,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       <Text style={styles.contributeCopy}>Client photographs are reviewed by our studio team before they can appear publicly.</Text>
       <TextInput value={contributionTitle} onChangeText={setContributionTitle} placeholder="Give your photograph a title (optional)" placeholderTextColor={B.muted} style={styles.contributeInput} />
       <TextInput value={contributionCaption} onChangeText={setContributionCaption} placeholder="Add a short caption (optional)" placeholderTextColor={B.muted} style={[styles.contributeInput,{height:72,textAlignVertical:"top"}]} multiline />
-      {selectedAsset ? (selectedAsset.type === "video" ? <FeedVideo source={{uri:selectedAsset.uri}} style={styles.selectedPreview} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/> : <CachedImage source={{uri:selectedAsset.uri}} style={styles.selectedPreview} contentFit="cover" cachePolicy="disk" transition={180} />) : null}
+      {selectedAsset ? (selectedAsset.type === "video" ? <FeedVideo source={{uri:selectedAsset.uri}} style={styles.selectedPreview} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/> : <CachedImageView source={{uri:selectedAsset.uri}} style={styles.selectedPreview} contentFit="cover" cachePolicy="disk" transition={180} />) : null}
       <View style={{flexDirection:"row",gap:9,flexWrap:"wrap"}}>
         <Pressable onPress={() => void chooseContribution()} style={styles.chooseButton}><Text style={styles.chooseButtonText}>{selectedAsset ? "CHANGE PHOTOGRAPH" : "CHOOSE PHOTOGRAPH"}</Text></Pressable>
         {selectedAsset ? <Pressable disabled={submitting} onPress={submitContribution} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? "SUBMITTING…" : "SUBMIT FOR REVIEW"}</Text></Pressable> : null}
@@ -284,7 +285,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
             const uri=publicUrl(media.storage_path,media.media_type);
             return media.media_type==="video"
               ? <FeedVideo key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12}} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/>
-              : <CachedImage key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12,backgroundColor:B.ash}} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media.alt_text || selectedPost.title || "Dignified Media collection image"}/>;
+              : <CachedImageView key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12,backgroundColor:B.ash}} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media.alt_text || selectedPost.title || "Dignified Media collection image"}/>;
           })}
         </ScrollView>
         <Text style={styles.detailTitle}>{selectedPost.title || "Dignified Media collection"}</Text>
@@ -320,6 +321,5 @@ const styles = StyleSheet.create({
  contributeCard:{backgroundColor:"#F7F7F5",borderRadius:16,padding:17,marginTop:28},contributeEyebrow:{fontSize:9,letterSpacing:1.7,fontWeight:"900",color:"#A47A2D"},contributeTitle:{fontSize:18,lineHeight:23,fontWeight:"800",color:B.navy,marginTop:8},contributeCopy:{fontSize:11,lineHeight:17,color:B.muted,marginTop:5},contributeInput:{backgroundColor:B.white,borderWidth:1,borderColor:B.line,borderRadius:9,padding:11,fontSize:12,color:B.ink,marginTop:10},selectedPreview:{width:110,height:110,borderRadius:10,marginTop:10},chooseButton:{backgroundColor:B.navy,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},chooseButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.white},submitButton:{backgroundColor:B.gold,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},submitButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.navy},review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
  detailOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(10,18,32,0.72)",justifyContent:"center",padding:18},detailCard:{backgroundColor:B.white,borderRadius:18,padding:14,maxHeight:"85%"},detailClose:{fontSize:10,fontWeight:"900",color:B.navy,letterSpacing:1},detailTitle:{fontSize:20,fontWeight:"800",color:B.navy,marginTop:12},detailCopy:{fontSize:13,lineHeight:19,color:B.muted,marginTop:7},
  mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},changeNote:{fontSize:10,lineHeight:15,color:"#8A672A",marginTop:4},
- mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},
   closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
 });
