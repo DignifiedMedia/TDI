@@ -106,6 +106,15 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     if (trackError) console.warn("Feed analytics:", trackError.message);
   };
   const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
+  const report = (post: FeedPost) => {
+    if (!supabase || !user) { Alert.alert("Sign in required","Sign in to report a publication."); return; }
+    Alert.alert("Report publication","Choose a reason",[
+      {text:"Cancel",style:"cancel"},
+      ...["Privacy concern","Misleading content","Copyright concern","Inappropriate content"].map(reason=>({
+        text:reason,onPress:()=>{void (async()=>{const result=await supabase.from("feed_reports").insert({post_id:post.id,reporter_id:user.id,reason});if(result.error)Alert.alert("Report failed",result.error.message);else Alert.alert("Report received","Our studio team will review this publication.");})();}
+      }))
+    ]);
+  };
   const refresh = () => { setRefreshing(true); void load(); };
   const chooseContribution = async () => {
     if (!user) { Alert.alert("Sign in required", "Sign in to submit a photograph for studio review."); return; }
@@ -211,6 +220,13 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       </View>
     </View>
 
+    {mySubmissions.length > 0 ? <View style={styles.mySubmissions}>
+      <Text style={styles.sectionTitle}>Your contributions</Text>
+      {mySubmissions.map(item => <View key={item.id} style={styles.submissionRow}>
+        <View style={{flex:1}}><Text style={styles.postTitle}>{item.post?.title || "Your submission"}</Text><Text style={styles.postCaption}>{item.post?.status || "Pending review"}</Text></View>
+        {!item.consent_withdrawn_at ? <Pressable onPress={() => Alert.alert("Withdraw consent?","Your contribution will be removed from public display.",[{text:"Cancel",style:"cancel"},{text:"Withdraw",style:"destructive",onPress:()=>void withdraw(item.id)}])}><Text style={styles.withdrawText}>WITHDRAW</Text></Pressable> : <Text style={styles.postCaption}>WITHDRAWN</Text>}
+      </View>)}
+    </View> : null}
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Latest photography</Text><Text style={styles.sectionHint}>{visiblePosts.length} PUBLICATIONS</Text></View>
     <TextInput value={search} onChangeText={setSearch} placeholder="Search portraits, weddings and stories" placeholderTextColor={B.muted} style={styles.searchInput} accessibilityLabel="Search photography" />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
@@ -228,6 +244,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
           <Pressable onPress={() => void toggle(post.id,"like")} style={styles.action}><Text style={[styles.actionText,liked.includes(post.id)&&styles.actionSelected]}>{liked.includes(post.id)?"♥":"♡"} Appreciate</Text></Pressable>
           <Pressable onPress={() => void toggle(post.id,"save")} style={styles.action}><Text style={[styles.actionText,saved.includes(post.id)&&styles.actionSelected]}>{saved.includes(post.id)?"▣":"▢"} Save</Text></Pressable>
           <Pressable onPress={() => void share(post)} style={styles.action}><Text style={styles.actionText}>↗</Text></Pressable>
+          <Pressable onPress={() => report(post)} style={styles.action}><Text style={styles.actionText}>Report</Text></Pressable>
           <Pressable onPress={() => report(post)} style={styles.action}><Text style={styles.actionText}>Report</Text></Pressable>
         </View>
       </View>)}
@@ -254,5 +271,6 @@ const styles = StyleSheet.create({
  contributeCard:{backgroundColor:"#F7F7F5",borderRadius:16,padding:17,marginTop:28},contributeEyebrow:{fontSize:9,letterSpacing:1.7,fontWeight:"900",color:"#A47A2D"},contributeTitle:{fontSize:18,lineHeight:23,fontWeight:"800",color:B.navy,marginTop:8},contributeCopy:{fontSize:11,lineHeight:17,color:B.muted,marginTop:5},contributeInput:{backgroundColor:B.white,borderWidth:1,borderColor:B.line,borderRadius:9,padding:11,fontSize:12,color:B.ink,marginTop:10},selectedPreview:{width:110,height:110,borderRadius:10,marginTop:10},chooseButton:{backgroundColor:B.navy,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},chooseButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.white},submitButton:{backgroundColor:B.gold,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},submitButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.navy},review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
  detailOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(10,18,32,0.72)",justifyContent:"center",padding:18},detailCard:{backgroundColor:B.white,borderRadius:18,padding:14,maxHeight:"85%"},detailClose:{fontSize:10,fontWeight:"900",color:B.navy,letterSpacing:1},detailTitle:{fontSize:20,fontWeight:"800",color:B.navy,marginTop:12},detailCopy:{fontSize:13,lineHeight:19,color:B.muted,marginTop:7},
  mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},
- closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
+ mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},
+  closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
 });
