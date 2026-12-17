@@ -7,6 +7,7 @@ on:
       - "tdi-app/**"
       - "dignified-app/**"
       - "shared/**"
+      - "supabase/**"
       - "package.json"
       - "pnpm-workspace.yaml"
       - ".github/workflows/tdi-ci.yml"
@@ -40,3 +41,8 @@ jobs:
         run: pnpm --dir tdi-app exec expo export --platform android --output-dir /tmp/tdi-android-export
       - name: Type-check Dignified Media app
         run: pnpm --dir dignified-app typecheck
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check customer Edge Functions
+        run: deno check supabase/functions/coin-redownload/index.ts supabase/functions/customer-purchases/index.ts supabase/functions/gallery-access/index.ts
