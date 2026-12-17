@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Image, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import * as ImagePicker from "expo-image-picker";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { useAuth } from "../auth/AuthProvider";
 
@@ -27,6 +28,10 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const [selectedAsset, setSelectedAsset] = useState<ImagePicker.ImagePickerAsset | null>(null);
+  const [contributionTitle, setContributionTitle] = useState("");
+  const [contributionCaption, setContributionCaption] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
 
   const load = useCallback(async () => {
@@ -66,6 +71,50 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
   const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); } catch { Alert.alert("Share unavailable", "Please try again."); } };
   const refresh = () => { setRefreshing(true); void load(); };
+  const chooseContribution = async () => {
+    if (!user) { Alert.alert("Sign in required", "Sign in to submit a photograph for studio review."); return; }
+    const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo library access to choose a photograph."); return; }
+    const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.Images, quality: 0.9 });
+    if (!result.canceled) setSelectedAsset(result.assets[0]);
+  };
+  const submitContribution = () => {
+    if (!supabase || !user || !selectedAsset) { Alert.alert("Choose a photograph", "Select a photograph before submitting."); return; }
+    Alert.alert("Public display consent", "I confirm that I own this photograph or have permission to share it, and I consent to its public display on the Dignified Media feed if approved.", [
+      { text: "Cancel", style: "cancel" },
+      { text: "I agree & submit", onPress: () => { void (async () => {
+        setSubmitting(true);
+        let postId = "";
+        let storagePath = "";
+        try {
+          const asset = selectedAsset;
+          const ext = (asset.fileName?.split(".").pop() || "jpg").replace(/[^a-z0-9]/gi, "").toLowerCase();
+          storagePath = user.id + "/" + Date.now() + "." + (ext || "jpg");
+          const response = await fetch(asset.uri);
+          const blob = await response.blob();
+          const upload = await supabase.storage.from("feed-submissions").upload(storagePath, blob, { contentType: asset.mimeType || "image/jpeg", upsert: false });
+          if (upload.error) throw upload.error;
+          const created = await supabase.from("feed_posts").insert({
+            brand: "studio", created_by: user.id, source: "client", post_type: "photography",
+            title: contributionTitle.trim() || "A moment from our community",
+            caption: contributionCaption.trim(), status: "pending_review", allow_likes: true, allow_saves: true
+          }).select("id").single();
+          if (created.error) throw created.error;
+          postId = created.data.id;
+          const media = await supabase.from("feed_media").insert({ post_id: postId, storage_path: storagePath, alt_text: contributionTitle.trim() || "Client-submitted photograph", media_type: "image" });
+          if (media.error) throw media.error;
+          const submission = await supabase.from("feed_submissions").insert({ post_id: postId, submitted_by: user.id, consent_public: true, consent_confirmed_at: new Date().toISOString() });
+          if (submission.error) throw submission.error;
+          setSelectedAsset(null); setContributionTitle(""); setContributionCaption("");
+          Alert.alert("Submitted for review", "Thank you. Your photograph will appear publicly only after studio approval.");
+        } catch (e) {
+          if (postId) await supabase.from("feed_posts").delete().eq("id", postId);
+          if (storagePath) await supabase.storage.from("feed-submissions").remove([storagePath]);
+          Alert.alert("Submission failed", e instanceof Error ? e.message : "Please try again.");
+        } finally { setSubmitting(false); }
+      })(); } }
+    ]);
+  };
   const categories = ["all","portraits","weddings","birthdays","events","maternity","newborn","studio"];
   const renderPostImage = (post: FeedPost, index: number) => {
     const media = [...(post.media ?? [])].sort((a,b) => a.sort_order-b.sort_order).find(m => m.media_type === "image");
@@ -105,6 +154,19 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     </Pressable>)}
     {!posts.some(p => p.is_featured) && <View style={styles.editorialPlaceholder}><Text style={styles.editorialKicker}>THE DIGNIFIED EDIT</Text><Text style={styles.editorialTitle}>Beautifully captured. Timelessly remembered.</Text><Text style={styles.editorialText}>Our featured studio collections will appear here.</Text></View>}
 
+    <View style={styles.contributeCard}>
+      <Text style={styles.contributeEyebrow}>BE PART OF OUR STORY</Text>
+      <Text style={styles.contributeTitle}>Share a moment with Dignified Media.</Text>
+      <Text style={styles.contributeCopy}>Client photographs are reviewed by our studio team before they can appear publicly.</Text>
+      <TextInput value={contributionTitle} onChangeText={setContributionTitle} placeholder="Give your photograph a title (optional)" placeholderTextColor={B.muted} style={styles.contributeInput} />
+      <TextInput value={contributionCaption} onChangeText={setContributionCaption} placeholder="Add a short caption (optional)" placeholderTextColor={B.muted} style={[styles.contributeInput,{height:72,textAlignVertical:"top"}]} multiline />
+      {selectedAsset ? <Image source={{uri:selectedAsset.uri}} style={styles.selectedPreview} /> : null}
+      <View style={{flexDirection:"row",gap:9,flexWrap:"wrap"}}>
+        <Pressable onPress={() => void chooseContribution()} style={styles.chooseButton}><Text style={styles.chooseButtonText}>{selectedAsset ? "CHANGE PHOTOGRAPH" : "CHOOSE PHOTOGRAPH"}</Text></Pressable>
+        {selectedAsset ? <Pressable disabled={submitting} onPress={submitContribution} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? "SUBMITTING…" : "SUBMIT FOR REVIEW"}</Text></Pressable> : null}
+      </View>
+    </View>
+
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Latest photography</Text><Text style={styles.sectionHint}>{posts.length} PUBLICATIONS</Text></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
       {categories.map(item => <Pressable key={item} onPress={() => setCategory(item)} style={[styles.filter,category===item&&styles.filterActive]}><Text style={[styles.filterText,category===item&&styles.filterTextActive]}>{item==="all"?"All":item[0].toUpperCase()+item.slice(1)}</Text></Pressable>)}
@@ -140,6 +202,6 @@ const styles = StyleSheet.create({
  filters:{gap:8,paddingBottom:13},filter:{paddingHorizontal:13,paddingVertical:8,borderRadius:20,backgroundColor:B.ash},filterActive:{backgroundColor:B.navy},filterText:{fontSize:11,color:B.muted,fontWeight:"700"},filterTextActive:{color:B.white},
  notice:{padding:14,borderRadius:12,backgroundColor:"#FFF8E9",marginBottom:12},noticeText:{fontSize:11,color:"#765E2E"},retry:{fontSize:10,color:B.navy,fontWeight:"900",marginTop:8},empty:{padding:20,backgroundColor:"#F7F7F5",borderRadius:14,marginBottom:14},emptyTitle:{fontSize:16,fontWeight:"800",color:B.navy},emptyText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:6},
  grid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:12},postCard:{width:"48%",backgroundColor:"#FFFFFF",borderWidth:1,borderColor:B.line,borderRadius:14,padding:7,marginBottom:4},imageFallback:{alignItems:"center",justifyContent:"center"},fallbackText:{fontSize:10,letterSpacing:2,color:B.gold,fontWeight:"900"},postTitle:{fontSize:12,fontWeight:"800",color:B.navy,marginTop:8},postCaption:{fontSize:10,lineHeight:15,color:B.muted,marginTop:4},actions:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:9},action:{paddingVertical:5},actionText:{fontSize:9,color:B.muted,fontWeight:"700"},actionSelected:{color:"#A47A2D"},
- review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewStars:{fontSize:15,letterSpacing:2,color:B.gold},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
+ contributeCard:{backgroundColor:"#F7F7F5",borderRadius:16,padding:17,marginTop:28},contributeEyebrow:{fontSize:9,letterSpacing:1.7,fontWeight:"900",color:"#A47A2D"},contributeTitle:{fontSize:18,lineHeight:23,fontWeight:"800",color:B.navy,marginTop:8},contributeCopy:{fontSize:11,lineHeight:17,color:B.muted,marginTop:5},contributeInput:{backgroundColor:B.white,borderWidth:1,borderColor:B.line,borderRadius:9,padding:11,fontSize:12,color:B.ink,marginTop:10},selectedPreview:{width:110,height:110,borderRadius:10,marginTop:10},chooseButton:{backgroundColor:B.navy,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},chooseButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.white},submitButton:{backgroundColor:B.gold,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},submitButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.navy},review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewStars:{fontSize:15,letterSpacing:2,color:B.gold},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
  closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
 });
