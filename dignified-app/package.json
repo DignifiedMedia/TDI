@@ -8,6 +8,7 @@
     "@dignified/shared": "workspace:*",
     "@supabase/supabase-js": "2.49.1",
     "expo": "~52.0.30",
+    "expo-constants": "~17.0.8",
     "expo-linking": "~7.0.5",
     "expo-router": "~4.0.17",
     "expo-status-bar": "~2.0.1",
