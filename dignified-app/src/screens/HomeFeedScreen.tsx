@@ -274,7 +274,14 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     {selectedPost ? <View style={styles.detailOverlay}>
       <View style={styles.detailCard}>
         <Pressable onPress={()=>setSelectedPost(null)} style={{alignSelf:"flex-end",padding:8}}><Text style={styles.detailClose}>CLOSE ✕</Text></Pressable>
-        {renderPostImage(selectedPost,0)}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{gap:10}}>
+          {[...(selectedPost.media ?? [])].sort((a,b)=>a.sort_order-b.sort_order).map((media,index)=>{
+            const uri=publicUrl(media.storage_path,media.media_type);
+            return media.media_type==="video"
+              ? <FeedVideo key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12}} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/>
+              : <Image key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12,backgroundColor:B.ash}} resizeMode="cover" accessibilityLabel={media.alt_text || selectedPost.title || "Dignified Media collection image"}/>;
+          })}
+        </ScrollView>
         <Text style={styles.detailTitle}>{selectedPost.title || "Dignified Media collection"}</Text>
         <Text style={styles.detailCopy}>{selectedPost.caption || ""}</Text>
         <View style={{flexDirection:"row",gap:18,marginTop:14}}>
