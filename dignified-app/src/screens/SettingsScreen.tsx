@@ -140,7 +140,21 @@ export function SettingsScreen({ onBack }: Props) {
     } else if(name==="Email address") openInput("Change email address","email");
     else if(name==="Phone number") openInput("Update phone number","phone");
     else if(name==="Change password") openInput("Set a new password","password",true);
-    else if(name==="Connected Google account") {
+    else if(name==="Appearance and theme") {
+      const next=prefs[name]==="dark"?"light":"dark";
+      await savePreference(name,next);
+      Alert.alert("Appearance preference saved","Your preferred theme is saved. Applying it throughout the app requires the shared theme provider.");
+    } else if(name==="Profile visibility") {
+      const next=prefs[name]==="private"?"public":"private";
+      await savePreference(name,next);
+      Alert.alert("Profile visibility","Saved as "+next+". Enforcing this preference also requires profile and data access policy integration.");
+    } else if(name==="Download preferences") {
+      const next=prefs[name]==="wifi"?"any-network":"wifi";
+      await savePreference(name,next);
+      Alert.alert("Download preference saved",next==="wifi"?"Prefer Wi-Fi for automatic downloads.":"Allow downloads on any network.");
+    } else if(name==="Language and region"||name==="Media and data usage") {
+      Alert.alert(name,"App-wide localization and media delivery controls still need integration.");
+    } else if(name==="Connected Google account") {
       Alert.alert("Connected Google account",googleLinked?"A Google identity is linked to this account.":"No Google identity is currently linked.",[{text:"OK"}]);
     } else if(name==="Account verification") {
       Alert.alert("Account verification",user?.email_confirmed_at?"Your email address is verified.":"Your email address has not been confirmed yet.");
