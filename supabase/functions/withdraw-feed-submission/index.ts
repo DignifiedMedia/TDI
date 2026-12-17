@@ -26,19 +26,21 @@ Deno.serve(async (request) => {
   const { data: media, error: mediaError } = await admin.from("feed_media").select("storage_path").eq("post_id", submission.post_id);
   if (mediaError) return Response.json({ error: mediaError.message }, { status: 500 });
 
-  const { error: auditError } = await admin.from("feed_submissions").update({ consent_withdrawn_at: new Date().toISOString() }).eq("id", submission.id);
-  if (auditError) return Response.json({ error: auditError.message }, { status: 500 });
-  const { error: postError } = await admin.from("feed_posts").update({ status: "removed", is_featured: false, updated_at: new Date().toISOString() }).eq("id", submission.post_id);
-  if (postError) return Response.json({ error: postError.message }, { status: 500 });
-
-  const publicPaths = (media ?? []).filter(x => x.storage_path.startsWith("client-approved/")).map(x => x.storage_path);
-  const privatePaths = (media ?? []).filter(x => !x.storage_path.startsWith("client-approved/")).map(x => x.storage_path);
+  const publicPaths = (media ?? []).filter(x => x.storage_path.startsWith("client-approved/") || x.storage_path.startsWith("studio/")).map(x => x.storage_path);
+  const privatePaths = (media ?? []).filter(x => !publicPaths.includes(x.storage_path)).map(x => x.storage_path);
   const removals = await Promise.all([
     publicPaths.length ? admin.storage.from("feed-media").remove(publicPaths) : Promise.resolve({ error: null }),
     privatePaths.length ? admin.storage.from("feed-submissions").remove(privatePaths) : Promise.resolve({ error: null })
   ]);
   const removalError = removals.find(x => x.error)?.error;
-  if (removalError) return Response.json({ error: removalError.message, removed_from_feed: true }, { status: 500 });
+  if (removalError) return Response.json({ error: removalError.message }, { status: 500 });
+
+  const { error: auditError } = await admin.from("feed_submissions").update({ consent_withdrawn_at: new Date().toISOString() }).eq("id", submission.id);
+  if (auditError) return Response.json({ error: auditError.message, media_deleted: true }, { status: 500 });
+  const { error: postError } = await admin.from("feed_posts").update({ status: "removed", is_featured: false, updated_at: new Date().toISOString() }).eq("id", submission.post_id);
+  if (postError) return Response.json({ error: postError.message, media_deleted: true }, { status: 500 });
+  const { error: metadataError } = await admin.from("feed_media").delete().eq("post_id", submission.post_id);
+  if (metadataError) return Response.json({ error: metadataError.message, removed_from_feed: true }, { status: 500 });
 
   return Response.json({ success: true, removed_from_public_feed: true, deleted_media: publicPaths.length + privatePaths.length });
 });
