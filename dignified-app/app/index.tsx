@@ -40,7 +40,7 @@ function HomeIndex() {
 const s = StyleSheet.create({
  page:{flex:1,backgroundColor:C.canvas},top:{height:58,paddingHorizontal:22,flexDirection:"row",alignItems:"center",borderBottomWidth:1,borderBottomColor:C.border},
  brand:{fontSize:16,fontWeight:"900",letterSpacing:3,color:C.navy},topMeta:{fontSize:9,letterSpacing:2,color:C.muted,marginLeft:9,marginTop:4},
- screen:{flex:1},nav:{height:72,backgroundColor:C.white,borderTopWidth:1,borderTopColor:C.border,flexDirection:"row",justifyContent:"space-around",alignItems:"center",paddingHorizontal:8},
+ screen:{flex:1},loading:{flex:1,alignItems:"center",justifyContent:"center"},nav:{height:72,backgroundColor:C.white,borderTopWidth:1,borderTopColor:C.border,flexDirection:"row",justifyContent:"space-around",alignItems:"center",paddingHorizontal:8},
  navItem:{alignItems:"center",justifyContent:"center",width:"23%"},navIcon:{fontSize:20,color:C.muted},navText:{fontSize:10,color:C.muted,marginTop:3},
  navActive:{color:C.navy,fontWeight:"800"},fab:{position:"absolute",bottom:84,alignSelf:"center",backgroundColor:C.gold,borderRadius:30,paddingHorizontal:23,paddingVertical:13,elevation:8,shadowColor:C.navy,shadowOpacity:.18,shadowRadius:12,shadowOffset:{width:0,height:5}},
  fabText:{fontSize:14,color:C.navy,fontWeight:"900"}
