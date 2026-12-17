@@ -159,3 +159,17 @@ create policy feed_submission_storage_staff_delete on storage.objects for delete
 
 create policy feed_posts_client_submission_read on public.feed_posts for select to authenticated
   using(source='client' and created_by=auth.uid());
+
+-- Explicit Data API grants complement RLS row policies.
+grant select on public.feed_sections to anon, authenticated;
+grant insert, update, delete on public.feed_sections to authenticated;
+grant select, insert, update, delete on public.feed_comments to authenticated;
+grant select on public.feed_comments to anon;
+grant insert, select on public.feed_analytics to authenticated;
+
+-- The client uses the authenticated Edge Function for consent withdrawal.
+-- Remove the unused SECURITY DEFINER RPC from the exposed public schema.
+drop function if exists public.withdraw_feed_submission(uuid);
+
+-- The profile bootstrap runs only as an auth.users trigger, not as a callable API.
+revoke all on function public.handle_new_profile() from public, anon, authenticated;
