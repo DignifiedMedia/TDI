@@ -89,7 +89,7 @@ alter table public.feed_sections enable row level security;
 alter table public.feed_comments enable row level security;
 alter table public.feed_analytics enable row level security;
 
-create policy feed_sections_public_read on public.feed_sections for select to anon,authenticated
+create policy feed_categories_staff_manage on public.feed_categories for all to authenticated\n  using(public.is_studio_feed_moderator()) with check(public.is_studio_feed_moderator());\n\ncreate policy feed_sections_public_read on public.feed_sections for select to anon,authenticated
   using(brand='studio' and is_active and (starts_at is null or starts_at<=now()) and (ends_at is null or ends_at>now()));
 create policy feed_sections_staff_manage on public.feed_sections for all to authenticated
   using(public.is_studio_feed_moderator()) with check(public.is_studio_feed_moderator());
