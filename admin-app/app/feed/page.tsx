@@ -56,7 +56,7 @@ export default function FeedAdminPage() {
     if (!c.error) setCategories((c.data ?? []) as Category[]);
     if (!sec.error) setSections((sec.data ?? []) as Section[]);
     if (!rep.error) setReports((rep.data ?? []) as any[]);
-    if (!events.error) setAnalytics({likes:events.data.filter((x:any)=>x.event_type==="like").length,saves:events.data.filter((x:any)=>x.event_type==="save").length,shares:events.data.filter((x:any)=>x.event_type==="share").length,bookings:events.data.filter((x:any)=>x.event_type==="booking_click").length});
+    if (!events.error) setAnalytics({likes:(events.data ?? []).filter((x:any)=>x.event_type==="like").length,saves:(events.data ?? []).filter((x:any)=>x.event_type==="save").length,shares:(events.data ?? []).filter((x:any)=>x.event_type==="share").length,bookings:(events.data ?? []).filter((x:any)=>x.event_type==="booking_click").length});
   }, [supabase, user]);
 
   useEffect(() => {
@@ -81,12 +81,14 @@ export default function FeedAdminPage() {
     if (postType === "video" && files.length > 1) { setMessage("A video publication can contain one video file."); return; }
     if (scheduledAt && new Date(scheduledAt).getTime() <= Date.now()) { setMessage("Choose a future publication date and time."); return; }
     if (publishUntil && new Date(publishUntil).getTime() <= (scheduledAt ? new Date(scheduledAt).getTime() : Date.now())) { setMessage("The unpublish date must be after the publication date."); return; }
+    if (files.some(file => file.size > 15 * 1024 * 1024)) { setMessage("Each media file must be 15 MB or smaller."); return; }
+    if (files.some(file => !["image/jpeg","image/png","image/webp","video/mp4"].includes(file.type))) { setMessage("Use JPG, PNG, WebP or MP4 files only."); return; }
     setBusy(true); setMessage("");
     try {
       const { data: post, error: postError } = await supabase.from("feed_posts").insert({
         brand: "studio", created_by: user.id, source: "admin", post_type: postType,
         title: title.trim(), caption: caption.trim(), category_id: categoryId || null,
-        status: scheduledAt ? "scheduled" : "published", is_featured: featured, allow_comments: allowComments, scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null, publish_until: publishUntil ? new Date(publishUntil).toISOString() : null, published_at: scheduledAt ? null : new Date().toISOString()
+        status: "draft", is_featured: featured, allow_comments: allowComments, scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null, publish_until: publishUntil ? new Date(publishUntil).toISOString() : null, published_at: null
       }).select("id").single();
       if (postError) throw postError;
       const mediaRows = [];
@@ -99,6 +101,8 @@ export default function FeedAdminPage() {
       }
       const media = await supabase.from("feed_media").insert(mediaRows);
       if (media.error) throw media.error;
+      const publication = await supabase.from("feed_posts").update({status:scheduledAt ? "scheduled" : "published",published_at:scheduledAt ? null : new Date().toISOString()}).eq("id",post.id);
+      if (publication.error) throw publication.error;
       setTitle(""); setCaption(""); setFiles([]); setFeatured(false); setPostType("photography"); setAllowComments(false); setScheduledAt(""); setPublishUntil(""); setMessage(scheduledAt ? "Publication scheduled." : "Publication is live."); await load();
     } catch (e) { setMessage(e instanceof Error ? e.message : "Publication failed."); }
     finally { setBusy(false); }
