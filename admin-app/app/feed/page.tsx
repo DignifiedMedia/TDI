@@ -27,7 +27,9 @@ export default function FeedAdminPage() {
   const [categoryId, setCategoryId] = useState("");
   const [featured, setFeatured] = useState(false);
   const [postType, setPostType] = useState("photography");
-  const [allowComments, setAllowComments] = useState(false);\n  const [sectionId, setSectionId] = useState("");\n  const [visibility, setVisibility] = useState("public");
+  const [allowComments, setAllowComments] = useState(false);
+  const [sectionId, setSectionId] = useState("");
+  const [visibility, setVisibility] = useState("public");
   const [scheduledAt, setScheduledAt] = useState("");
   const [publishUntil, setPublishUntil] = useState("");
   const [sections, setSections] = useState<Section[]>([]);
