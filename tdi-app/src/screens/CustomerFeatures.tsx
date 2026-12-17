@@ -11,7 +11,7 @@ type Feature = "coins" | "archive" | "covers" | "storage";
 type Template = { id:string; template_key:string; category:string; title:string; subtitle:string; background_color:string; accent_color:string };
 type Plan = { id:string; name:string; description:string|null; price_kobo:number; billing_interval_days:number; storage_limit_bytes:number; retention_days:number };
 type Ledger = { id:string; entry_type:string; amount:number; note:string|null; created_at:string };
-type Archive = { id:string; description:string; status:string; quoted_amount_kobo:number|null; created_at:string };
+type Archive = { id:string; description:string; status:string; quoted_amount_kobo:number|null; recovered_gallery_id:string|null; created_at:string };
 type Photo = { id:string; galleries:{title:string} };
 const navy="#17243D", gold="#B38A48";
 const fallback:Template[]=[
@@ -22,7 +22,7 @@ const fallback:Template[]=[
 const money=(v:number)=>new Intl.NumberFormat("en-NG",{style:"currency",currency:"NGN",maximumFractionDigits:0}).format(v/100);
 const bytes=(v:number)=>v>=1024**3?(v/1024**3).toFixed(1)+" GB":Math.round(v/1024**2)+" MB";
 
-export function CustomerFeatures({onBack,guestMode=false}:{onBack:()=>void;guestMode?:boolean}) {
+export function CustomerFeatures({onBack,onOpenGallery,guestMode=false}:{onBack:()=>void;onOpenGallery?:()=>void;guestMode?:boolean}) {
  const {user}=useAuth();
  const [feature,setFeature]=useState<Feature>("coins"),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
  const [balance,setBalance]=useState(0),[coinCost,setCoinCost]=useState(10),[sessionReward,setSessionReward]=useState(100),[ledger,setLedger]=useState<Ledger[]>([]),[photos,setPhotos]=useState<Photo[]>([]);
@@ -47,7 +47,7 @@ export function CustomerFeatures({onBack,guestMode=false}:{onBack:()=>void;guest
   setLoading(false);
  },[user]);
  const loadArchives=useCallback(async()=>{
-  if(!user)return;setLoading(true);const {data,error}=await getSupabaseClient().from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").eq("user_id",user.id).order("created_at",{ascending:false});
+  if(!user)return;setLoading(true);const {data,error}=await getSupabaseClient().from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,recovered_gallery_id,created_at").eq("user_id",user.id).order("created_at",{ascending:false});
   if(error)Alert.alert("Archive unavailable",error.message);else setArchives((data??[]) as Archive[]);setLoading(false);
  },[user]);
  const loadStorage=useCallback(async()=>{
@@ -113,7 +113,7 @@ export function CustomerFeatures({onBack,guestMode=false}:{onBack:()=>void;guest
    {feature==="archive"&&<>
     <Text style={s.heading}>Photo Archive</Text><Text style={s.muted}>Request recovery of lost photographs. The studio checks availability before quoting a retrieval fee.</Text>
     <View style={s.card}><Text style={s.cardTitle}>New recovery request</Text><TextInput value={description} onChangeText={setDescription} multiline placeholder="Session type, approximate date, name used for booking and any details that may help locate the photos." style={[s.input,{minHeight:100,textAlignVertical:"top"}]}/><Pressable disabled={busy} onPress={submitArchive} style={s.primary}><Text style={s.primaryText}>{busy?"Submitting…":"Submit archive request"}</Text></Pressable></View>
-    <Text style={s.section}>Your requests</Text>{archives.length===0?<Empty title="No archive requests" body="Your requests and quotes will appear here."/>:archives.map(a=><View key={a.id} style={s.card}><Text style={s.cardTitle}>Request · {new Date(a.created_at).toLocaleDateString()}</Text><Text style={s.muted}>{a.description}</Text><View style={s.line}><Text style={s.status}>{a.status.replaceAll("_"," ").toUpperCase()}</Text>{a.quoted_amount_kobo?<Text style={s.amount}>{money(a.quoted_amount_kobo)}</Text>:null}</View>{a.status==="quoted"&&a.quoted_amount_kobo?<Pressable disabled={busy} onPress={()=>purchase("archive_retrieval",a.id)} style={s.primary}><Text style={s.primaryText}>Pay retrieval fee</Text></Pressable>:null}</View>)}
+    <Text style={s.section}>Your requests</Text>{archives.length===0?<Empty title="No archive requests" body="Your requests and quotes will appear here."/>:archives.map(a=><View key={a.id} style={s.card}><Text style={s.cardTitle}>Request · {new Date(a.created_at).toLocaleDateString()}</Text><Text style={s.muted}>{a.description}</Text><View style={s.line}><Text style={s.status}>{a.status.replaceAll("_"," ").toUpperCase()}</Text>{a.quoted_amount_kobo?<Text style={s.amount}>{money(a.quoted_amount_kobo)}</Text>:null}</View>{a.status==="quoted"&&a.quoted_amount_kobo?<Pressable disabled={busy} onPress={()=>purchase("archive_retrieval",a.id)} style={s.primary}><Text style={s.primaryText}>Pay retrieval fee</Text></Pressable>:null}{a.status==="ready"&&a.recovered_gallery_id?<Pressable onPress={onOpenGallery} style={s.secondary}><Text style={s.secondaryText}>Open recovered gallery</Text></Pressable>:null}</View>)}
     {pending&&<Pressable disabled={busy} onPress={verify} style={s.secondary}><Text style={s.secondaryText}>I've completed payment — verify</Text></Pressable>}
    </>}
    {feature==="covers"&&<>
