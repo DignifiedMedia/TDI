@@ -72,6 +72,13 @@ create table if not exists public.feed_analytics (
   created_at timestamptz not null default now()
 );
 
+insert into public.feed_sections(brand,slug,title,subtitle,layout,sort_order,is_active) values
+ ('studio','featured','Featured collections','The studio edit','editorial',10,true),
+ ('studio','latest','Latest photography','Recent work from the studio','grid',20,true),
+ ('studio','client-experiences','Client experiences','Stories from our customers','testimonials',30,true),
+ ('studio','studio-updates','Studio updates','Behind the lens','announcements',40,true)
+on conflict (brand,slug) do nothing;
+
 create index if not exists feed_sections_order_idx on public.feed_sections(brand,is_active,sort_order);
 create index if not exists feed_posts_schedule_idx on public.feed_posts(status,scheduled_at) where status='scheduled';
 create index if not exists feed_posts_expiry_idx on public.feed_posts(publish_until) where status='published';
@@ -133,5 +140,16 @@ revoke all on function public.withdraw_feed_submission(uuid) from public;
 grant execute on function public.withdraw_feed_submission(uuid) to authenticated;
 
 -- Only staff can request changes; the customer sees the note on their submission.
+drop policy if exists feed_posts_public_read on public.feed_posts;
+create policy feed_posts_public_read on public.feed_posts for select to anon,authenticated
+  using(brand='studio' and status='published' and visibility='public'
+    and (published_at is null or published_at <= now())
+    and (publish_until is null or publish_until > now()));
+drop policy if exists feed_media_public_read on public.feed_media;
+create policy feed_media_public_read on public.feed_media for select to anon,authenticated
+  using(exists(select 1 from public.feed_posts p where p.id=post_id and p.brand='studio'
+    and p.status='published' and p.visibility='public'
+    and (p.published_at is null or p.published_at<=now())
+    and (p.publish_until is null or p.publish_until>now())));
 create policy feed_posts_client_submission_read on public.feed_posts for select to authenticated
   using(source='client' and created_by=auth.uid());
