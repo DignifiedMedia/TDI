@@ -10,6 +10,7 @@ type FeedPost = {
   is_featured: boolean; published_at: string | null; category?: { name: string; slug: string } | null;
   media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
 };
+const FeedVideo = Video as unknown as React.ComponentType<any>;
 const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", ink: "#172033", muted: "#747B89", line: "#E2E5EA" };
 const inspiration = [
   { title: "Portraits", category: "portraits", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop&q=85" },
@@ -123,7 +124,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     if (!uri) return <View style={[styles.postImage, styles.imageFallback]}><Text style={styles.fallbackText}>DIGNIFIED MEDIA</Text></View>;
     const imageStyle = [styles.postImage, index % 3 === 0 && styles.tallImage];
     return media?.media_type === "video"
-      ? <Video source={{ uri }} style={imageStyle} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false} />
+      ? <FeedVideo source={{ uri }} style={imageStyle} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false} />
       : <Image source={{ uri }} style={imageStyle} resizeMode="cover" accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
   };
 
