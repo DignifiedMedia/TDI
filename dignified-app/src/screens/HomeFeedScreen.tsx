@@ -234,7 +234,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
         <Pressable onPress={() => void chooseContribution()} style={styles.chooseButton}><Text style={styles.chooseButtonText}>{selectedAsset ? "CHANGE PHOTOGRAPH" : "CHOOSE PHOTOGRAPH"}</Text></Pressable>
         {selectedAsset ? <Pressable disabled={submitting} onPress={submitContribution} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? "SUBMITTING…" : "SUBMIT FOR REVIEW"}</Text></Pressable> : null}
       </View>
-    </View>
+    </View> : null}
 
     {mySubmissions.length > 0 ? <View style={styles.mySubmissions}>
       <Text style={styles.sectionTitle}>Your contributions</Text>
