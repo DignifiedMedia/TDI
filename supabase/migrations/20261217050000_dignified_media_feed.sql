@@ -34,7 +34,7 @@ create table if not exists public.feed_posts (
   scheduled_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint feed_client_posts_require_review check (source <> 'client' or status in ('pending_review','rejected','archived','removed'))
+  constraint feed_client_posts_require_review check (source <> 'client' or status in ('pending_review','published','rejected','archived','removed'))
 );
 
 create table if not exists public.feed_media (
@@ -129,6 +129,8 @@ create policy feed_media_public_read on public.feed_media for select to anon,aut
   using(exists(select 1 from public.feed_posts p where p.id=post_id and p.brand='studio' and p.status='published'));
 create policy feed_media_owner_or_staff_read on public.feed_media for select to authenticated
   using(exists(select 1 from public.feed_posts p where p.id=post_id and (p.created_by=auth.uid() or public.is_studio_feed_moderator())));
+create policy feed_media_client_add on public.feed_media for insert to authenticated
+  with check(exists(select 1 from public.feed_posts p where p.id=post_id and p.created_by=auth.uid() and p.source='client' and p.status='pending_review'));
 create policy feed_media_staff_manage on public.feed_media for all to authenticated
   using(public.is_studio_feed_moderator()) with check(public.is_studio_feed_moderator());
 
