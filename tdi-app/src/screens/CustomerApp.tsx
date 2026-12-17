@@ -62,7 +62,7 @@ export function CustomerApp({guestMode=false,onExitGuest}:{guestMode?:boolean;on
     </>}
    </ScrollView>}
    {tab==="Profile"&&<ScrollView contentContainerStyle={s.body}><Text style={s.brand}>DIGNIFIED MEDIA</Text><Text style={s.heading}>Your profile</Text><View style={s.card}><Text style={s.field}>Name</Text><Text style={s.cardTitle}>{displayName}</Text><Text style={s.field}>Email</Text><Text style={s.cardTitle}>{user?.email||"Guest browsing"}</Text><Text style={s.field}>Account</Text><Text style={s.cardTitle}>{user?"Signed in":"Guest"}</Text></View><Text style={s.muted}>Your account keeps your bookings, conversations and delivered galleries together.</Text><Pressable onPress={async()=>{if(guestMode)onExitGuest?.();else await getSupabaseClient().auth.signOut();}} style={s.outline}><Text style={s.outlineText}>{guestMode?"Exit guest mode":"Sign out"}</Text></Pressable></ScrollView>}
-   {tab==="Services"&&<CustomerFeatures guestMode={guestMode} onBack={()=>setTab("Profile")}/>}
+   {tab==="Services"&&<CustomerFeatures guestMode={guestMode} onBack={()=>setTab("Profile")} onOpenGallery={()=>setTab("Gallery")}/>}
   </View>
   <View style={s.tabBar}>{(["Home","Gallery","Chat","Services","Profile"] as Tab[]).map(item=><Pressable key={item} onPress={()=>setTab(item)} style={s.tab}><Text style={[s.tabIcon,tab===item&&s.activeTab]}>{item==="Home"?"⌂":item==="Gallery"?"▧":item==="Chat"?"◌":item==="Services"?"✦":"◎"}</Text><Text style={[s.tabText,tab===item&&s.activeTab]}>{item}</Text></Pressable>)}</View>
  </SafeAreaView>;
