@@ -5,7 +5,7 @@ import { useAuth } from "../auth/AuthProvider";
 
 type FeedPost = {
   id: string; title: string | null; caption: string | null; post_type: string;
-  is_featured: boolean; published_at: string | null; category?: { name: string } | null;
+  is_featured: boolean; published_at: string | null; category?: { name: string; slug: string } | null;
   media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
 };
 const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", ink: "#172033", muted: "#747B89", line: "#E2E5EA" };
@@ -15,6 +15,7 @@ const inspiration = [
   { title: "Birthdays", category: "birthdays", image: "https://images.unsplash.com/photo-1530103862676-de8c9deBad1a?w=900&auto=format&fit=crop&q=85" },
   { title: "Maternity", category: "maternity", image: "https://images.unsplash.com/photo-1511895426328-dc8714191300?w=900&auto=format&fit=crop&q=85" },
 ];
+const postCategorySlug = (post: FeedPost) => post.category?.slug ?? "";
 const heroImage = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1400&auto=format&fit=crop&q=88";
 
 export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
@@ -32,9 +33,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     if (!supabase) { setError("Connect the Supabase project to load studio publications."); setLoading(false); return; }
     try {
       setError("");
-      let query = supabase.from("feed_posts").select("id,title,caption,post_type,is_featured,published_at,category:feed_categories(name),media:feed_media(storage_path,alt_text,media_type,sort_order)")
+      let query = supabase.from("feed_posts").select("id,title,caption,post_type,is_featured,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
         .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).limit(30);
-      if (category !== "all") query = query.eq("category_id", category);
       const { data, error: queryError } = await query;
       if (queryError) throw queryError;
       setPosts((data ?? []) as unknown as FeedPost[]);
@@ -113,7 +113,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     {!!error && <View style={styles.notice}><Text style={styles.noticeText}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>RETRY</Text></Pressable></View>}
     {!loading && posts.length === 0 && <View style={styles.empty}><Text style={styles.emptyTitle}>A beautiful story is coming.</Text><Text style={styles.emptyText}>New studio photography and approved client highlights will appear here.</Text></View>}
     <View style={styles.grid}>
-      {posts.filter(p => !p.is_featured).map((post,index) => <View key={post.id} style={styles.postCard}>
+      {posts.filter(p => !p.is_featured && (category === "all" || postCategorySlug(p) === category)).map((post,index) => <View key={post.id} style={styles.postCard}>
         {renderPostImage(post,index)}
         <Text style={styles.postTitle} numberOfLines={1}>{post.title || post.category?.name || "Studio moment"}</Text>
         {!!post.caption && <Text style={styles.postCaption} numberOfLines={2}>{post.caption}</Text>}
