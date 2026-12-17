@@ -1,4 +1,4 @@
-project_id = "rhaaczlqgeqlcnjfdfeh"
+project_id = "tdi-test"
 
 [functions.coin-redownload]
 verify_jwt = true
