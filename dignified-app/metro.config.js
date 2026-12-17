@@ -15,5 +15,7 @@ config.resolver.nodeModulesPaths = [
 ];
 config.resolver.disableHierarchicalLookup = false;
 config.resolver.unstable_enablePackageExports = true;
+config.resolver.unstable_conditionNames = ["require", "react-native", "browser"];
+config.resolverMainFields = ["react-native", "browser", "main"];
 
 module.exports = config;
