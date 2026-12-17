@@ -8,32 +8,26 @@
     "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
-      "expo-updates"
+      "expo-updates",
+      ["expo-image-picker", {
+        "photosPermission": "Allow Dignified Media to choose a photo for your cover design.",
+        "cameraPermission": "Allow Dignified Media to take a photo for your cover design."
+      }],
+      ["expo-media-library", {
+        "photosPermission": "Allow Dignified Media to save your finished cover designs.",
+        "savePhotosPermission": "Allow Dignified Media to save your finished cover designs.",
+        "isAccessMediaLocationEnabled": false
+      }]
     ],
-    "runtimeVersion": {
-      "policy": "appVersion"
-    },
-    "updates": {
-      "checkAutomatically": "ON_LOAD",
-      "fallbackToCacheTimeout": 0
-    },
+    "runtimeVersion": { "policy": "appVersion" },
+    "updates": { "checkAutomatically": "ON_LOAD", "fallbackToCacheTimeout": 0 },
     "android": {
       "package": "com.dignifiedmedia.tdi",
-      "permissions": [
-        "android.permission.REQUEST_INSTALL_PACKAGES"
-      ]
+      "permissions": ["android.permission.REQUEST_INSTALL_PACKAGES"]
     },
-    "ios": {
-      "bundleIdentifier": "com.dignifiedmedia.tdi"
-    },
-    "web": {
-      "bundler": "metro"
-    },
+    "ios": { "bundleIdentifier": "com.dignifiedmedia.tdi" },
+    "web": { "bundler": "metro" },
     "owner": "thedignifiedinstitute",
-    "extra": {
-      "eas": {
-        "projectId": "8e3c6d35-c582-4a92-95e2-f79e5caa29cb"
-      }
-    }
+    "extra": { "eas": { "projectId": "8e3c6d35-c582-4a92-95e2-f79e5caa29cb" } }
   }
 }
