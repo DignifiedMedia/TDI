@@ -10,7 +10,7 @@ type FeedPost = {
   is_featured: boolean; published_at: string | null; category?: { name: string; slug: string } | null;
   media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
 };
-const FeedVideo = Video as unknown as React.ComponentType<any>;
+const FeedVideo = (props: any) => React.createElement(Video as any, props);
 const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", ink: "#172033", muted: "#747B89", line: "#E2E5EA" };
 const inspiration = [
   { title: "Portraits", category: "portraits", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop&q=85" },
