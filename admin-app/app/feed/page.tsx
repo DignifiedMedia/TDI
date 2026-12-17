@@ -6,7 +6,8 @@ import { createClient, type SupabaseClient, type User } from "@supabase/supabase
 
 type Post = { id: string; title: string | null; caption: string | null; status: string; created_at: string; is_featured: boolean; allow_comments?: boolean; post_type?: string; scheduled_at?: string | null; publish_until?: string | null };
 type Category = { id: string; name: string; slug: string };
-type Submission = { id: string; post_id: string; submitted_by: string; moderation_note: string | null; post: Post | null };\ntype Section = {id:string;slug:string;title:string;layout:string;sort_order:number;is_active:boolean};
+type Submission = { id: string; post_id: string; submitted_by: string; moderation_note: string | null; post: Post | null };
+type Section = {id:string;slug:string;title:string;layout:string;sort_order:number;is_active:boolean};
 
 export default function FeedAdminPage() {
   const supabase = useMemo<SupabaseClient | null>(() => {
@@ -24,7 +25,14 @@ export default function FeedAdminPage() {
   const [title, setTitle] = useState("");
   const [caption, setCaption] = useState("");
   const [categoryId, setCategoryId] = useState("");
-  const [featured, setFeatured] = useState(false);\n  const [postType, setPostType] = useState("photography");\n  const [allowComments, setAllowComments] = useState(false);\n  const [scheduledAt, setScheduledAt] = useState("");\n  const [publishUntil, setPublishUntil] = useState("");\n  const [sections, setSections] = useState<Section[]>([]);\n  const [reports, setReports] = useState<any[]>([]);\n  const [analytics, setAnalytics] = useState({likes:0,saves:0,shares:0,bookings:0});
+  const [featured, setFeatured] = useState(false);
+  const [postType, setPostType] = useState("photography");
+  const [allowComments, setAllowComments] = useState(false);
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [publishUntil, setPublishUntil] = useState("");
+  const [sections, setSections] = useState<Section[]>([]);
+  const [reports, setReports] = useState<any[]>([]);
+  const [analytics, setAnalytics] = useState({likes:0,saves:0,shares:0,bookings:0});
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -38,11 +46,17 @@ export default function FeedAdminPage() {
     const [p, s, c, sec, rep, events] = await Promise.all([
       supabase.from("feed_posts").select("id,title,caption,status,created_at,is_featured").eq("brand", "studio").order("created_at", { ascending: false }).limit(100),
       supabase.from("feed_submissions").select("id,post_id,submitted_by,moderation_note,post:feed_posts(id,title,caption,status,created_at,is_featured)").is("reviewed_at", null).order("created_at", { ascending: true }),
-      supabase.from("feed_categories").select("id,name,slug").eq("is_active", true).order("sort_order"),\n      supabase.from("feed_sections").select("id,slug,title,layout,sort_order,is_active").eq("brand","studio").order("sort_order"),\n      supabase.from("feed_reports").select("id,post_id,reason,status,created_at,post:feed_posts(title)").eq("status","open").order("created_at",{ascending:false}).limit(50),\n      supabase.from("feed_analytics").select("event_type").limit(5000),
+      supabase.from("feed_categories").select("id,name,slug").eq("is_active", true).order("sort_order"),
+      supabase.from("feed_sections").select("id,slug,title,layout,sort_order,is_active").eq("brand","studio").order("sort_order"),
+      supabase.from("feed_reports").select("id,post_id,reason,status,created_at,post:feed_posts(title)").eq("status","open").order("created_at",{ascending:false}).limit(50),
+      supabase.from("feed_analytics").select("event_type").limit(5000),
     ]);
     if (p.error) setMessage(p.error.message); else setPosts((p.data ?? []) as Post[]);
     if (s.error) setMessage(s.error.message); else setSubmissions((s.data ?? []) as unknown as Submission[]);
-    if (!c.error) setCategories((c.data ?? []) as Category[]);\n    if (!sec.error) setSections((sec.data ?? []) as Section[]);\n    if (!rep.error) setReports((rep.data ?? []) as any[]);\n    if (!events.error) setAnalytics({likes:events.data.filter((x:any)=>x.event_type==="like").length,saves:events.data.filter((x:any)=>x.event_type==="save").length,shares:events.data.filter((x:any)=>x.event_type==="share").length,bookings:events.data.filter((x:any)=>x.event_type==="booking_click").length});
+    if (!c.error) setCategories((c.data ?? []) as Category[]);
+    if (!sec.error) setSections((sec.data ?? []) as Section[]);
+    if (!rep.error) setReports((rep.data ?? []) as any[]);
+    if (!events.error) setAnalytics({likes:events.data.filter((x:any)=>x.event_type==="like").length,saves:events.data.filter((x:any)=>x.event_type==="save").length,shares:events.data.filter((x:any)=>x.event_type==="share").length,bookings:events.data.filter((x:any)=>x.event_type==="booking_click").length});
   }, [supabase, user]);
 
   useEffect(() => {
@@ -61,7 +75,7 @@ export default function FeedAdminPage() {
     setBusy(false);
   };
 
-  const publish = async (event: React.FormEvent) => {
+  const publish = async (event: FormEvent) => {
     event.preventDefault();
     if (!supabase || !user || !file) { setMessage("Choose a photograph before publishing."); return; }
     setBusy(true); setMessage("");
@@ -78,14 +92,13 @@ export default function FeedAdminPage() {
       if (upload.error) throw upload.error;
       const media = await supabase.from("feed_media").insert({ post_id: post.id, storage_path: path, alt_text: title.trim() || "Dignified Media photography", media_type: file.type.startsWith("video/") ? "video" : "image" });
       if (media.error) throw media.error;
-      const update = await supabase.from("feed_posts").update({ status: "published", published_at: new Date().toISOString() }).eq("id", post.id);
-      if (update.error) throw update.error;
       setTitle(""); setCaption(""); setFile(null); setFeatured(false); setPostType("photography"); setAllowComments(false); setScheduledAt(""); setPublishUntil(""); setMessage(scheduledAt ? "Publication scheduled." : "Publication is live."); await load();
     } catch (e) { setMessage(e instanceof Error ? e.message : "Publication failed."); }
     finally { setBusy(false); }
   };
 
-  const review = async (submission: Submission, action: "approve" | "reject" | "changes") => {\n    const approve = action === "approve";
+  const review = async (submission: Submission, action: "approve" | "reject" | "changes") => {
+    const approve = action === "approve";
     if (!supabase || !user || !submission.post) return;
     setBusy(true); setMessage("");
     try {
@@ -104,7 +117,7 @@ export default function FeedAdminPage() {
         }
       }
       const postUpdate = await supabase.from("feed_posts").update({
-        status: approve ? "published" : "rejected",
+        status: approve ? "published" : action === "changes" ? "changes_requested" : "rejected",
         published_at: approve ? new Date().toISOString() : null
       }).eq("id", submission.post_id);
       if (postUpdate.error) throw postUpdate.error;
@@ -140,7 +153,9 @@ export default function FeedAdminPage() {
     </section>
     <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Publish studio photography</h2><form onSubmit={publish}><label style={labelStyle}>Title<input value={title} onChange={e => setTitle(e.target.value)} required style={fieldStyle} /></label><label style={labelStyle}>Caption<textarea value={caption} onChange={e => setCaption(e.target.value)} rows={3} style={fieldStyle} /></label><label style={labelStyle}>Content format<select value={postType} onChange={e => setPostType(e.target.value)} style={fieldStyle}><option value="photography">Single photography</option><option value="collection">Photography collection</option><option value="video">Short video</option><option value="announcement">Studio announcement</option><option value="promotion">Promotion</option><option value="testimonial">Client testimonial</option><option value="tip">Photography tip</option></select></label><label style={labelStyle}>Category<select value={categoryId} onChange={e => setCategoryId(e.target.value)} style={fieldStyle}><option value="">Choose category</option>{categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label><label style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 9 }}><input type="checkbox" checked={allowComments} onChange={e => setAllowComments(e.target.checked)} /> Allow comments (moderated)</label><label style={labelStyle}>Schedule publication (optional)<input type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)} style={fieldStyle} /></label><label style={labelStyle}>Unpublish after (optional)<input type="datetime-local" value={publishUntil} onChange={e => setPublishUntil(e.target.value)} style={fieldStyle} /></label><label style={{ ...labelStyle, display: "flex", alignItems: "center", gap: 9 }}><input type="checkbox" checked={featured} onChange={e => setFeatured(e.target.checked)} /> Feature this publication on the home feed</label><label style={labelStyle}>Photograph or video<input type="file" accept="image/jpeg,image/png,image/webp,video/mp4" onChange={e => setFile(e.target.files?.[0] ?? null)} required style={fieldStyle} /></label><button disabled={busy} style={buttonStyle}>{busy ? "Publishing…" : "Publish to home feed"}</button></form></section>
     <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Client submissions · {submissions.length} awaiting review</h2>{submissions.length === 0 ? <p style={{ color: "#747B89" }}>No client submissions awaiting review.</p> : submissions.map(s => <article key={s.id} style={{ borderTop: "1px solid #E2E5EA", padding: "15px 0" }}><b>{s.post?.title || "Client contribution"}</b><p style={{ color: "#747B89", fontSize: 13 }}>{s.post?.caption}</p><div style={{ display: "flex", gap: 10 }}><button disabled={busy} onClick={() => void review(s,"approve")} style={buttonStyle}>Approve & publish</button><button disabled={busy} onClick={() => void review(s,"changes")} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>Request changes</button><button disabled={busy} onClick={() => void review(s,"reject")} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>Reject</button></div></article>)}</section>
-    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Feed sections & ordering</h2>{sections.map((section,index)=><div key={section.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,borderTop:"1px solid #E2E5EA",padding:"10px 0"}}><span><b>{section.title}</b><small style={{display:"block",color:"#747B89"}}>{section.layout} · position {section.sort_order}</small></span><div style={{display:"flex",gap:6}}><button style={buttonStyle} disabled={busy||index===0} onClick={async()=>{if(!supabase)return;const prev=sections[index-1];await Promise.all([supabase.from("feed_sections").update({sort_order:prev.sort_order}).eq("id",section.id),supabase.from("feed_sections").update({sort_order:section.sort_order}).eq("id",prev.id)]);await load();}}>↑</button><button style={buttonStyle} disabled={busy||index===sections.length-1} onClick={async()=>{if(!supabase)return;const next=sections[index+1];await Promise.all([supabase.from("feed_sections").update({sort_order:next.sort_order}).eq("id",section.id),supabase.from("feed_sections").update({sort_order:section.sort_order}).eq("id",next.id)]);await load();}}>↓</button></div></div>)}</section>\n    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Reports & moderation</h2>{reports.length?reports.map(report=><div key={report.id} style={{borderTop:"1px solid #E2E5EA",padding:"12px 0"}}><b>{report.post?.title||"Reported publication"}</b><p style={{color:"#747B89"}}>{report.reason}</p><button style={buttonStyle} onClick={async()=>{if(!supabase)return;await supabase.from("feed_reports").update({status:"resolved"}).eq("id",report.id);await load();}}>Mark resolved</button></div>):<p style={{color:"#747B89"}}>No open reports.</p>}</section>\n    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Recent publications</h2>{posts.map(p => <div key={p.id} style={{ borderTop: "1px solid #E2E5EA", padding: "12px 0", display: "flex", justifyContent: "space-between", gap: 12 }}><span><b>{p.title || "Untitled publication"}</b><small style={{ display: "block", color: "#747B89", marginTop: 4 }}>{p.status} · {new Date(p.created_at).toLocaleDateString()}</small></span><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button disabled={busy || p.status !== "published"} onClick={async () => { if (!supabase) return; await supabase.from("feed_posts").update({ is_featured: !p.is_featured }).eq("id", p.id); await load(); }} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>{p.is_featured ? "Unfeature" : "Feature"}</button><button disabled={busy || p.status === "archived"} onClick={async () => { if (!supabase) return; await supabase.from("feed_posts").update({ status: "archived" }).eq("id", p.id); await load(); }} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>Archive</button></div></div>)}</section>
+    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Feed sections & ordering</h2>{sections.map((section,index)=><div key={section.id} style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,borderTop:"1px solid #E2E5EA",padding:"10px 0"}}><span><b>{section.title}</b><small style={{display:"block",color:"#747B89"}}>{section.layout} · position {section.sort_order}</small></span><div style={{display:"flex",gap:6}}><button style={buttonStyle} disabled={busy||index===0} onClick={async()=>{if(!supabase)return;const prev=sections[index-1];await Promise.all([supabase.from("feed_sections").update({sort_order:prev.sort_order}).eq("id",section.id),supabase.from("feed_sections").update({sort_order:section.sort_order}).eq("id",prev.id)]);await load();}}>↑</button><button style={buttonStyle} disabled={busy||index===sections.length-1} onClick={async()=>{if(!supabase)return;const next=sections[index+1];await Promise.all([supabase.from("feed_sections").update({sort_order:next.sort_order}).eq("id",section.id),supabase.from("feed_sections").update({sort_order:section.sort_order}).eq("id",next.id)]);await load();}}>↓</button></div></div>)}</section>
+    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Reports & moderation</h2>{reports.length?reports.map(report=><div key={report.id} style={{borderTop:"1px solid #E2E5EA",padding:"12px 0"}}><b>{report.post?.title||"Reported publication"}</b><p style={{color:"#747B89"}}>{report.reason}</p><button style={buttonStyle} onClick={async()=>{if(!supabase)return;await supabase.from("feed_reports").update({status:"resolved"}).eq("id",report.id);await load();}}>Mark resolved</button></div>):<p style={{color:"#747B89"}}>No open reports.</p>}</section>
+    <section style={card}><h2 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Recent publications</h2>{posts.map(p => <div key={p.id} style={{ borderTop: "1px solid #E2E5EA", padding: "12px 0", display: "flex", justifyContent: "space-between", gap: 12 }}><span><b>{p.title || "Untitled publication"}</b><small style={{ display: "block", color: "#747B89", marginTop: 4 }}>{p.status} · {new Date(p.created_at).toLocaleDateString()}</small></span><div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button disabled={busy || p.status !== "published"} onClick={async () => { if (!supabase) return; await supabase.from("feed_posts").update({ is_featured: !p.is_featured }).eq("id", p.id); await load(); }} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>{p.is_featured ? "Unfeature" : "Feature"}</button><button disabled={busy || p.status === "archived"} onClick={async () => { if (!supabase) return; await supabase.from("feed_posts").update({ status: "archived" }).eq("id", p.id); await load(); }} style={{ ...buttonStyle, background: "#F1F2F4", color: "#172033" }}>Archive</button></div></div>)}</section>
   </main>;
 }
 
