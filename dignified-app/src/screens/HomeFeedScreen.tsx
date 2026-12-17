@@ -1,0 +1,145 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Image, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { getSupabaseClient } from "@dignified/shared/supabase";
+import { useAuth } from "../auth/AuthProvider";
+
+type FeedPost = {
+  id: string; title: string | null; caption: string | null; post_type: string;
+  is_featured: boolean; published_at: string | null; category?: { name: string } | null;
+  media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
+};
+const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", ink: "#172033", muted: "#747B89", line: "#E2E5EA" };
+const inspiration = [
+  { title: "Portraits", category: "portraits", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop&q=85" },
+  { title: "Weddings", category: "weddings", image: "https://images.unsplash.com/photo-1519741497674-611481863552?w=900&auto=format&fit=crop&q=85" },
+  { title: "Birthdays", category: "birthdays", image: "https://images.unsplash.com/photo-1530103862676-de8c9deBad1a?w=900&auto=format&fit=crop&q=85" },
+  { title: "Maternity", category: "maternity", image: "https://images.unsplash.com/photo-1511895426328-dc8714191300?w=900&auto=format&fit=crop&q=85" },
+];
+const heroImage = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1400&auto=format&fit=crop&q=88";
+
+export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
+  const { user } = useAuth();
+  const [posts, setPosts] = useState<FeedPost[]>([]);
+  const [liked, setLiked] = useState<string[]>([]);
+  const [saved, setSaved] = useState<string[]>([]);
+  const [category, setCategory] = useState("all");
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
+  const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
+
+  const load = useCallback(async () => {
+    if (!supabase) { setError("Connect the Supabase project to load studio publications."); setLoading(false); return; }
+    try {
+      setError("");
+      let query = supabase.from("feed_posts").select("id,title,caption,post_type,is_featured,published_at,category:feed_categories(name),media:feed_media(storage_path,alt_text,media_type,sort_order)")
+        .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).limit(30);
+      if (category !== "all") query = query.eq("category_id", category);
+      const { data, error: queryError } = await query;
+      if (queryError) throw queryError;
+      setPosts((data ?? []) as unknown as FeedPost[]);
+      if (user) {
+        const [likes, saves] = await Promise.all([
+          supabase.from("feed_likes").select("post_id").eq("user_id", user.id),
+          supabase.from("feed_saves").select("post_id").eq("user_id", user.id),
+        ]);
+        if (!likes.error) setLiked((likes.data ?? []).map((x: any) => x.post_id));
+        if (!saves.error) setSaved((saves.data ?? []).map((x: any) => x.post_id));
+      }
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load studio publications."); }
+    finally { setLoading(false); setRefreshing(false); }
+  }, [supabase, user, category]);
+
+  useEffect(() => { void load(); }, [load]);
+  const publicUrl = (path: string) => supabase?.storage.from("feed-media").getPublicUrl(path).data.publicUrl ?? "";
+  const toggle = async (postId: string, kind: "like" | "save") => {
+    if (!supabase || !user) { Alert.alert("Sign in required", "Sign in to appreciate and save studio photography."); return; }
+    const current = kind === "like" ? liked : saved;
+    const exists = current.includes(postId);
+    const table = kind === "like" ? "feed_likes" : "feed_saves";
+    const update = (items: string[]) => kind === "like" ? setLiked(items) : setSaved(items);
+    update(exists ? current.filter(x => x !== postId) : [...current, postId]);
+    const result = exists
+      ? await supabase.from(table).delete().eq("post_id", postId).eq("user_id", user.id)
+      : await supabase.from(table).insert({ post_id: postId, user_id: user.id });
+    if (result.error) { update(current); Alert.alert("Couldn't update", result.error.message); }
+  };
+  const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); } catch { Alert.alert("Share unavailable", "Please try again."); } };
+  const refresh = () => { setRefreshing(true); void load(); };
+  const categories = ["all","portraits","weddings","birthdays","events","maternity","newborn","studio"];
+  const renderPostImage = (post: FeedPost, index: number) => {
+    const media = [...(post.media ?? [])].sort((a,b) => a.sort_order-b.sort_order).find(m => m.media_type === "image");
+    const uri = media ? publicUrl(media.storage_path) : "";
+    return uri ? <Image source={{ uri }} style={[styles.postImage, index % 3 === 0 && styles.tallImage]} resizeMode="cover" accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} /> : <View style={[styles.postImage, styles.imageFallback]}><Text style={styles.fallbackText}>DIGNIFIED MEDIA</Text></View>;
+  };
+
+  return <ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
+    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={B.gold} />}>
+    <View style={styles.header}>
+      <View style={styles.brandMark}><Text style={styles.brandAperture}>✧</Text></View>
+      <View style={{ flex: 1 }}><Text style={styles.brand}>DIGNIFIED MEDIA</Text><Text style={styles.tagline}>CAPTURE YOUR BEAUTY</Text></View>
+      <Pressable accessibilityLabel="Search" style={styles.headerIcon}><Text style={styles.headerGlyph}>⌕</Text></Pressable>
+      <Pressable accessibilityLabel="Notifications" style={styles.headerIcon}><Text style={styles.headerGlyph}>♧</Text></Pressable>
+    </View>
+
+    <Text style={styles.welcome}>WELCOME{user?.user_metadata?.full_name ? ", " + String(user.user_metadata.full_name).split(" ")[0].toUpperCase() : ""}</Text>
+    <Text style={styles.heading}>Every moment deserves to be remembered.</Text>
+    <Text style={styles.intro}>Discover beautiful moments, explore our work and create yours.</Text>
+
+    <ImageBackground source={{ uri: heroImage }} imageStyle={styles.heroImage} style={styles.hero}>
+      <View style={styles.heroShade} />
+      <View style={styles.heroCopy}><Text style={styles.heroEyebrow}>YOUR STORY. OUR LENS.</Text><Text style={styles.heroTitle}>Make your next moment timeless.</Text>
+        <Pressable onPress={onBook} style={styles.heroButton}><Text style={styles.heroButtonText}>BOOK A SHOOT  →</Text></Pressable></View>
+    </ImageBackground>
+
+    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Explore our services</Text><Text style={styles.sectionHint}>FIND YOUR MOMENT</Text></View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.services}>
+      {inspiration.map(item => <Pressable key={item.category} onPress={() => { setCategory(item.category); }} style={styles.service}>
+        <Image source={{ uri: item.image }} style={styles.serviceImage} /><Text style={styles.serviceName}>{item.title}</Text>
+      </Pressable>)}
+    </ScrollView>
+
+    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Featured photography</Text><Text style={styles.sectionHint}>THE STUDIO EDIT</Text></View>
+    {posts.filter(p => p.is_featured).slice(0,1).map(post => <Pressable key={post.id} onPress={() => void share(post)} style={styles.featured}>
+      {renderPostImage(post,0)}<View style={styles.featuredCaption}><Text style={styles.featuredTitle}>{post.title || "The Art of Portraiture"}</Text><Text style={styles.featuredText} numberOfLines={2}>{post.caption || "Curated photographs from our studio."}</Text></View>
+    </Pressable>)}
+    {!posts.some(p => p.is_featured) && <View style={styles.editorialPlaceholder}><Text style={styles.editorialKicker}>THE DIGNIFIED EDIT</Text><Text style={styles.editorialTitle}>Beautifully captured. Timelessly remembered.</Text><Text style={styles.editorialText}>Our featured studio collections will appear here.</Text></View>}
+
+    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Latest photography</Text><Text style={styles.sectionHint}>{posts.length} PUBLICATIONS</Text></View>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
+      {categories.map(item => <Pressable key={item} onPress={() => setCategory(item)} style={[styles.filter,category===item&&styles.filterActive]}><Text style={[styles.filterText,category===item&&styles.filterTextActive]}>{item==="all"?"All":item[0].toUpperCase()+item.slice(1)}</Text></Pressable>)}
+    </ScrollView>
+    {loading ? <ActivityIndicator color={B.gold} style={{ margin: 28 }} /> : null}
+    {!!error && <View style={styles.notice}><Text style={styles.noticeText}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>RETRY</Text></Pressable></View>}
+    {!loading && posts.length === 0 && <View style={styles.empty}><Text style={styles.emptyTitle}>A beautiful story is coming.</Text><Text style={styles.emptyText}>New studio photography and approved client highlights will appear here.</Text></View>}
+    <View style={styles.grid}>
+      {posts.filter(p => !p.is_featured).map((post,index) => <View key={post.id} style={styles.postCard}>
+        {renderPostImage(post,index)}
+        <Text style={styles.postTitle} numberOfLines={1}>{post.title || post.category?.name || "Studio moment"}</Text>
+        {!!post.caption && <Text style={styles.postCaption} numberOfLines={2}>{post.caption}</Text>}
+        <View style={styles.actions}>
+          <Pressable onPress={() => void toggle(post.id,"like")} style={styles.action}><Text style={[styles.actionText,liked.includes(post.id)&&styles.actionSelected]}>{liked.includes(post.id)?"♥":"♡"} Appreciate</Text></Pressable>
+          <Pressable onPress={() => void toggle(post.id,"save")} style={styles.action}><Text style={[styles.actionText,saved.includes(post.id)&&styles.actionSelected]}>{saved.includes(post.id)?"▣":"▢"} Save</Text></Pressable>
+          <Pressable onPress={() => void share(post)} style={styles.action}><Text style={styles.actionText}>↗</Text></Pressable>
+        </View>
+      </View>)}
+    </View>
+
+    <View style={styles.review}><Text style={styles.reviewStars}>★★★★★</Text><Text style={styles.reviewTitle}>Moments worth remembering.</Text><Text style={styles.reviewText}>Thoughtful photography, a personal experience and memories made to last.</Text></View>
+    <View style={styles.closing}><Text style={styles.closingTitle}>Let's create something beautiful.</Text><Text style={styles.closingText}>Your next unforgettable moment starts here.</Text><Pressable onPress={onBook} style={styles.closingButton}><Text style={styles.closingButtonText}>RESERVE YOUR SESSION</Text></Pressable></View>
+  </ScrollView>;
+}
+
+const styles = StyleSheet.create({
+ page:{flex:1,backgroundColor:"#FFFFFF"},content:{paddingHorizontal:18,paddingTop:12,paddingBottom:120},
+ header:{flexDirection:"row",alignItems:"center",gap:10,marginBottom:28},brandMark:{width:40,height:40,borderRadius:12,backgroundColor:B.navy,alignItems:"center",justifyContent:"center"},brandAperture:{color:B.gold,fontSize:25},brand:{fontSize:13,fontWeight:"900",letterSpacing:2.1,color:B.navy},tagline:{fontSize:8,letterSpacing:2,color:B.gold,marginTop:3},headerIcon:{width:34,height:34,alignItems:"center",justifyContent:"center"},headerGlyph:{fontSize:25,color:B.navy},
+ welcome:{fontSize:10,fontWeight:"900",letterSpacing:2,color:B.gold},heading:{fontSize:31,lineHeight:38,fontWeight:"700",color:B.navy,marginTop:9},intro:{fontSize:13,lineHeight:20,color:B.muted,marginTop:8},
+ hero:{height:230,borderRadius:20,overflow:"hidden",marginTop:23,justifyContent:"flex-end"},heroImage:{borderRadius:20},heroShade:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(9,20,39,0.42)"},heroCopy:{padding:20},heroEyebrow:{fontSize:9,letterSpacing:2,fontWeight:"900",color:B.gold},heroTitle:{fontSize:25,lineHeight:30,fontWeight:"700",color:B.white,marginTop:8,maxWidth:280},heroButton:{alignSelf:"flex-start",backgroundColor:B.gold,borderRadius:9,paddingHorizontal:15,paddingVertical:11,marginTop:14},heroButtonText:{fontSize:10,fontWeight:"900",letterSpacing:1,color:B.navy},
+ sectionHeader:{flexDirection:"row",alignItems:"baseline",justifyContent:"space-between",marginTop:29,marginBottom:13},sectionTitle:{fontSize:18,fontWeight:"800",color:B.navy},sectionHint:{fontSize:8,fontWeight:"800",letterSpacing:1.2,color:B.gold},services:{gap:13,paddingBottom:2},service:{width:116},serviceImage:{width:116,height:112,borderRadius:13,backgroundColor:B.ash},serviceName:{fontSize:12,fontWeight:"700",color:B.navy,marginTop:8},
+ featured:{borderRadius:17,overflow:"hidden",backgroundColor:B.ash},postImage:{width:"100%",height:176,backgroundColor:B.ash},tallImage:{height:205},featuredCaption:{padding:14,backgroundColor:"#F7F7F5"},featuredTitle:{fontSize:16,fontWeight:"800",color:B.navy},featuredText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},editorialPlaceholder:{backgroundColor:B.navy,borderRadius:16,padding:20},editorialKicker:{fontSize:9,letterSpacing:2,color:B.gold,fontWeight:"900"},editorialTitle:{fontSize:22,lineHeight:28,color:B.white,fontWeight:"700",marginTop:9},editorialText:{fontSize:12,color:"#D9DFE8",marginTop:7},
+ filters:{gap:8,paddingBottom:13},filter:{paddingHorizontal:13,paddingVertical:8,borderRadius:20,backgroundColor:B.ash},filterActive:{backgroundColor:B.navy},filterText:{fontSize:11,color:B.muted,fontWeight:"700"},filterTextActive:{color:B.white},
+ notice:{padding:14,borderRadius:12,backgroundColor:"#FFF8E9",marginBottom:12},noticeText:{fontSize:11,color:"#765E2E"},retry:{fontSize:10,color:B.navy,fontWeight:"900",marginTop:8},empty:{padding:20,backgroundColor:"#F7F7F5",borderRadius:14,marginBottom:14},emptyTitle:{fontSize:16,fontWeight:"800",color:B.navy},emptyText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:6},
+ grid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:12},postCard:{width:"48%",backgroundColor:"#FFFFFF",borderWidth:1,borderColor:B.line,borderRadius:14,padding:7,marginBottom:4},imageFallback:{alignItems:"center",justifyContent:"center"},fallbackText:{fontSize:10,letterSpacing:2,color:B.gold,fontWeight:"900"},postTitle:{fontSize:12,fontWeight:"800",color:B.navy,marginTop:8},postCaption:{fontSize:10,lineHeight:15,color:B.muted,marginTop:4},actions:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:9},action:{paddingVertical:5},actionText:{fontSize:9,color:B.muted,fontWeight:"700"},actionSelected:{color:"#A47A2D"},
+ review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewStars:{fontSize:15,letterSpacing:2,color:B.gold},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
+ closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
+});
