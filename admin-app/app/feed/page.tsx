@@ -31,7 +31,10 @@ export default function FeedAdminPage() {
   const [scheduledAt, setScheduledAt] = useState("");
   const [publishUntil, setPublishUntil] = useState("");
   const [sections, setSections] = useState<Section[]>([]);
-  const [reports, setReports] = useState<any[]>([]);\n  const [pendingComments, setPendingComments] = useState<any[]>([]);\n  const [categoryName, setCategoryName] = useState("");\n  const [categorySlug, setCategorySlug] = useState("");
+  const [reports, setReports] = useState<any[]>([]);
+  const [pendingComments, setPendingComments] = useState<any[]>([]);
+  const [categoryName, setCategoryName] = useState("");
+  const [categorySlug, setCategorySlug] = useState("");
   const [analytics, setAnalytics] = useState({likes:0,saves:0,shares:0,bookings:0});
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -49,13 +52,15 @@ export default function FeedAdminPage() {
       supabase.from("feed_categories").select("id,name,slug").eq("is_active", true).order("sort_order"),
       supabase.from("feed_sections").select("id,slug,title,layout,sort_order,is_active").eq("brand","studio").order("sort_order"),
       supabase.from("feed_reports").select("id,post_id,reason,status,created_at,post:feed_posts(title)").eq("status","open").order("created_at",{ascending:false}).limit(50),
-      supabase.from("feed_analytics").select("event_type").limit(5000),\n      supabase.from("feed_comments").select("id,post_id,user_id,body,created_at,post:feed_posts(title)").eq("status","pending").order("created_at",{ascending:true}).limit(100),
+      supabase.from("feed_analytics").select("event_type").limit(5000),
+      supabase.from("feed_comments").select("id,post_id,user_id,body,created_at,post:feed_posts(title)").eq("status","pending").order("created_at",{ascending:true}).limit(100),
     ]);
     if (p.error) setMessage(p.error.message); else setPosts((p.data ?? []) as Post[]);
     if (s.error) setMessage(s.error.message); else setSubmissions((s.data ?? []) as unknown as Submission[]);
     if (!c.error) setCategories((c.data ?? []) as Category[]);
     if (!sec.error) setSections((sec.data ?? []) as Section[]);
-    if (!rep.error) setReports((rep.data ?? []) as any[]);\n    if (!comments.error) setPendingComments((comments.data ?? []) as any[]);
+    if (!rep.error) setReports((rep.data ?? []) as any[]);
+    if (!comments.error) setPendingComments((comments.data ?? []) as any[]);
     if (!events.error) setAnalytics({likes:(events.data ?? []).filter((x:any)=>x.event_type==="like").length,saves:(events.data ?? []).filter((x:any)=>x.event_type==="save").length,shares:(events.data ?? []).filter((x:any)=>x.event_type==="share").length,bookings:(events.data ?? []).filter((x:any)=>x.event_type==="booking_click").length});
   }, [supabase, user]);
 
