@@ -45,4 +45,4 @@ jobs:
         with:
           deno-version: v2.x
       - name: Type-check customer Edge Functions
-        run: deno check supabase/functions/coin-redownload/index.ts supabase/functions/customer-purchases/index.ts
+        run: deno check supabase/functions/coin-redownload/index.ts supabase/functions/customer-purchases/index.ts supabase/functions/gallery-access/index.ts
