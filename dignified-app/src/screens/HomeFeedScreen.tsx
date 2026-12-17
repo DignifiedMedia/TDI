@@ -269,7 +269,28 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     <View style={styles.review}><Text style={styles.reviewTitle}>Client experiences</Text><Text style={styles.reviewText}>Every session is personal. Explore our approved client highlights and discover what your own experience could become.</Text></View>
     <View style={styles.updates}><Text style={styles.editorialKicker}>BEHIND THE LENS</Text><Text style={styles.reviewTitle}>{sections.find(s=>s.slug==="studio-updates")?.title || "Studio updates"}</Text><Text style={styles.reviewText}>Photography tips, studio news, announcements and special offers from Dignified Media.</Text></View>
     <View style={styles.closing}><Text style={styles.closingTitle}>Let's create something beautiful.</Text><Text style={styles.closingText}>Your next unforgettable moment starts here.</Text><Pressable onPress={onBook} style={styles.closingButton}><Text style={styles.closingButtonText}>RESERVE YOUR SESSION</Text></Pressable></View>
-  </ScrollView>;
+  
+    {selectedPost ? <View style={styles.detailOverlay}>
+      <View style={styles.detailCard}>
+        <Pressable onPress={()=>setSelectedPost(null)} style={{alignSelf:"flex-end",padding:8}}><Text style={styles.detailClose}>CLOSE ✕</Text></Pressable>
+        {renderPostImage(selectedPost,0)}
+        <Text style={styles.detailTitle}>{selectedPost.title || "Dignified Media collection"}</Text>
+        <Text style={styles.detailCopy}>{selectedPost.caption || ""}</Text>
+        <View style={{flexDirection:"row",gap:18,marginTop:14}}>
+          <Pressable onPress={()=>void toggle(selectedPost.id,"like")}><Text style={styles.actionText}>♡ Appreciate</Text></Pressable>
+          <Pressable onPress={()=>void toggle(selectedPost.id,"save")}><Text style={styles.actionText}>▢ Save</Text></Pressable>
+          <Pressable onPress={()=>void share(selectedPost)}><Text style={styles.actionText}>↗ Share</Text></Pressable>
+        </View>
+        {selectedPost.allow_comments ? <View style={{marginTop:16}}>
+          <Text style={styles.detailTitle}>Comments</Text>
+          {comments.map(comment=><Text key={comment.id} style={styles.detailCopy}>{comment.body}</Text>)}
+          <TextInput value={commentDraft} onChangeText={setCommentDraft} placeholder="Write a comment…" placeholderTextColor={B.muted} style={styles.contributeInput}/>
+          <Pressable onPress={()=>void addComment()} style={styles.chooseButton}><Text style={styles.chooseButtonText}>SUBMIT COMMENT FOR REVIEW</Text></Pressable>
+        </View> : null}
+        <Pressable onPress={()=>{setSelectedPost(null);onBook();}} style={styles.heroButton}><Text style={styles.heroButtonText}>BOOK A SIMILAR SESSION</Text></Pressable>
+      </View>
+    </View> : null}
+</ScrollView>;
 }
 
 const styles = StyleSheet.create({
