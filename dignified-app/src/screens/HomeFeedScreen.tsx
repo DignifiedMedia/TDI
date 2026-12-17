@@ -125,9 +125,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     const { error: trackError } = await supabase.from("feed_analytics").insert({ post_id: postId, user_id: user.id, event_type: eventType });
     if (trackError) console.warn("Feed analytics:", trackError.message);
   };
-  const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("
-") + "
-Dignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
+  const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
   const report = (post: FeedPost) => {
     if (!supabase || !user) { Alert.alert("Sign in required","Sign in to report a publication."); return; }
     Alert.alert("Report publication","Choose a reason",[
