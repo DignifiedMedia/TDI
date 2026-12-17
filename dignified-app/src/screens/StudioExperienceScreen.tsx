@@ -50,14 +50,18 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [draft, setDraft] = useState("");
   const [handoff, setHandoff] = useState(false);
   const [purchase, setPurchase] = useState<{ order_id: string; reference: string } | null>(null);
+  const [bookingPayment, setBookingPayment] = useState<{ booking_id: string; payment_id: string; reference: string } | null>(null);
+  const [paidBookingIds, setPaidBookingIds] = useState<string[]>([]);
 
   const loadBookings = useCallback(async () => {
     if (!supabase || !user) return;
-    const [cats, rows] = await Promise.all([
+    const [cats, rows, payments] = await Promise.all([
       supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
-      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30)
+      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
+      supabase.from("payments").select("booking_id,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success")
     ]);
     if (cats.error) setNotice(cats.error.message); else setCategories((cats.data || []) as Category[]);
+    if (!payments.error) setPaidBookingIds((payments.data || []).map((row: any) => row.booking_id).filter(Boolean));
     if (rows.error) setNotice(rows.error.message);
     else {
       setBookings((rows.data || []) as unknown as Booking[]);
@@ -129,6 +133,27 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   }, [supabase, user]);
   useEffect(() => { if (prepBookingId) void loadPreparation(prepBookingId); }, [prepBookingId, loadPreparation]);
 
+  const payBookingDeposit = async (booking: Booking) => {
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.functions.invoke("customer-purchases", { body: { action: "initialize_booking_deposit", booking_id: booking.id } });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Deposit payment could not be started."); return; }
+    setBookingPayment({ booking_id: booking.id, payment_id: result.data.payment_id, reference: result.data.reference });
+    await Linking.openURL(result.data.authorization_url);
+  };
+  const verifyBookingDeposit = async () => {
+    if (!supabase || !bookingPayment) return;
+    setBusy(true);
+    const result = await supabase.functions.invoke("customer-purchases", {
+      body: { action: "verify_booking_deposit", payment_id: bookingPayment.payment_id, reference: bookingPayment.reference }
+    });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Deposit verification is not complete."); return; }
+    setPaidBookingIds(current => current.includes(bookingPayment.booking_id) ? current : [...current, bookingPayment.booking_id]);
+    setBookingPayment(null); setNotice("Your booking deposit has been verified by Paystack."); await loadBookings();
+  };
+
   const requestBooking = async () => {
     if (!supabase || !categoryId) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(shootDate) || !/^\d{2}:\d{2}$/.test(shootTime)) { setNotice("Enter a date as YYYY-MM-DD and time as HH:MM."); return; }
@@ -165,6 +190,18 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       setFavorites((selections.data || []).filter((row: any) => row.selection_type === "favorite").map((row: any) => row.photo_id));
       setPrintSelection((selections.data || []).filter((row: any) => row.selection_type === "print").map((row: any) => row.photo_id));
     }
+  };
+
+  const unlockOriginal = async (photoId: string) => {
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.functions.invoke("coin-redownload", { body: { photo_id: photoId } });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "The original could not be unlocked."); return; }
+    Alert.alert("Original photograph ready", "Coins charged: " + result.data.coins_charged, [
+      { text: "Download original", onPress: () => { void Linking.openURL(result.data.url); } },
+      { text: "Close", style: "cancel" }
+    ]);
   };
 
   const toggleSelection = async (photoId: string, kind: "favorite" | "print") => {
@@ -285,6 +322,10 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         <Text style={s.cardTitle}>{booking.category?.name || "Studio session"}</Text><Text style={s.copy}>{dateLabel(booking.starts_at)} · {statusText[booking.status] || booking.status}</Text>
         <View style={s.timeline}>{journey.map((step,index) => <View key={step} style={s.timelineRow}><View style={[s.dot, journey.indexOf(booking.status) >= index && s.dotActive]} /><Text style={s.small}>{statusText[step]}</Text></View>)}</View>
         <Text style={s.small}>Package {money(Number(booking.total_kobo))} · Deposit {money(Number(booking.deposit_due_kobo))}</Text>
+        {booking.status === "confirmed" && Number(booking.deposit_due_kobo) > 0 && !paidBookingIds.includes(booking.id)
+          ? <Button label={bookingPayment?.booking_id === booking.id ? "Verify deposit payment" : "Pay deposit " + money(Number(booking.deposit_due_kobo))}
+              onPress={() => bookingPayment?.booking_id === booking.id ? void verifyBookingDeposit() : void payBookingDeposit(booking)} />
+          : paidBookingIds.includes(booking.id) ? <Text style={s.link}>✓ Deposit payment received</Text> : null}
         {["requested","confirmed"].includes(booking.status) && <Pressable onPress={() => { setPrepBookingId(booking.id); void loadPreparation(booking.id); }}><Text style={s.link}>Prepare for this shoot →</Text></Pressable>}
       </View>) : <Text style={s.copy}>Your booking requests and progress updates will appear here.</Text>}
       {!!prepBookingId && <View style={s.card}><Text style={s.cardTitle}>Pre-shoot preparation</Text><Text style={s.copy}>Keep your ideas and shoot-day checklist together.</Text>
@@ -306,6 +347,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         <View style={s.grid}>{photos.map(photo => <View key={photo.id} style={s.photoCard}>
           {photo.preview_url ? <Image source={{ uri: photo.preview_url }} style={s.photo} resizeMode="cover" /> : <View style={[s.photo,s.photoBlank]}><Text style={s.small}>Preview unavailable</Text></View>}
           <View style={s.row}><Pressable onPress={() => void toggleSelection(photo.id,"favorite")}><Text style={s.photoAction}>{favorites.includes(photo.id) ? "♥ Saved" : "♡ Save"}</Text></Pressable><Pressable onPress={() => void toggleSelection(photo.id,"print")}><Text style={s.photoAction}>{printSelection.includes(photo.id) ? "✓ Print" : "＋ Print"}</Text></Pressable></View>
+          <Pressable onPress={() => void unlockOriginal(photo.id)}><Text style={s.link}>Unlock original with coins</Text></Pressable>
         </View>)}</View>
         <Button label="Request prints for selected photos" onPress={requestPrint} disabled={!printSelection.length} />
       </>}
