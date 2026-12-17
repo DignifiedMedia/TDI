@@ -1,0 +1,10 @@
+project_id = "rhaaczlqgeqlcnjfdfeh"
+
+[functions.coin-redownload]
+verify_jwt = true
+
+[functions.customer-purchases]
+verify_jwt = true
+
+[functions.gallery-access]
+verify_jwt = true
