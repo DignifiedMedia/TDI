@@ -4,27 +4,12 @@ import { theme } from "@dignified/shared/theme";
 import { useAuth } from "../src/auth/AuthProvider";
 import { AuthScreen } from "../src/screens/AuthScreen";
 import { SettingsScreen } from "../src/screens/SettingsScreen";
+import { HomeFeedScreen } from "../src/screens/HomeFeedScreen";
 
 type Tab = "Home" | "Gallery" | "Chat" | "Profile";
 const C = theme.colors;
 
-function Home({ onBook }: { onBook: () => void }) {
-  return <ScrollView contentContainerStyle={s.content}>
-    <Text style={s.eyebrow}>DIGNIFIED MEDIA STUDIOS</Text>
-    <Text style={s.heading}>Every moment,{"\n"}beautifully kept.</Text>
-    <Text style={s.muted}>Your photography experience, all in one place.</Text>
-    <View style={s.hero}>
-      <Text style={s.goldLabel}>MAKE IT A MOMENT</Text>
-      <Text style={s.heroTitle}>Let's plan your next shoot.</Text>
-      <Text style={s.heroCopy}>Explore our sessions, choose a date and send your booking request.</Text>
-      <Pressable onPress={onBook} style={s.goldButton}><Text style={s.goldButtonText}>Book a session  →</Text></Pressable>
-    </View>
-    <Text style={s.section}>Your experience</Text>
-    <View style={s.feature}><Text style={s.featureIcon}>▧</Text><View style={s.featureText}><Text style={s.featureTitle}>Private photo galleries</Text><Text style={s.muted}>Your delivered memories, ready to view and share.</Text></View></View>
-    <View style={s.feature}><Text style={s.featureIcon}>◷</Text><View style={s.featureText}><Text style={s.featureTitle}>Session progress</Text><Text style={s.muted}>Follow your booking from request to delivery.</Text></View></View>
-    <View style={s.feature}><Text style={s.featureIcon}>✦</Text><View style={s.featureText}><Text style={s.featureTitle}>Dignified Coins</Text><Text style={s.muted}>Earn rewards on eligible completed sessions.</Text></View></View>
-  </ScrollView>;
-}
+function Home({ onBook }: { onBook: () => void }) { return <HomeFeedScreen onBook={onBook} />; }
 function Gallery() { return <View style={s.empty}><Text style={s.eyebrow}>YOUR MEMORIES</Text><Text style={s.heading}>Gallery</Text><Text style={s.muted}>Your delivered photographs will appear here when the studio publishes your private gallery.</Text><View style={s.placeholder}><Text style={s.placeholderIcon}>▧</Text><Text style={s.featureTitle}>No galleries yet</Text><Text style={s.muted}>After your shoot, your photos will be ready here.</Text></View></View>; }
 function Chat() { return <View style={s.empty}><Text style={s.eyebrow}>WE'RE HERE TO HELP</Text><Text style={s.heading}>Chat with us</Text><Text style={s.muted}>Ask about packages, bookings or your gallery. A studio representative can join when needed.</Text><View style={s.placeholder}><Text style={s.placeholderIcon}>✧</Text><Text style={s.featureTitle}>Dignified Assistant</Text><Text style={s.muted}>Your support conversation will appear here.</Text></View></View>; }
 function Profile({ onSettings }: { onSettings: () => void }) { return <View style={s.empty}><Text style={s.eyebrow}>YOUR ACCOUNT</Text><Text style={s.heading}>Profile</Text><View style={s.profileCard}><View style={s.avatar}><Text style={s.avatarText}>D</Text></View><Text style={s.featureTitle}>Your Dignified account</Text><Text style={s.muted}>Manage your contact details, preferences and account security.</Text></View><View style={s.profileRow}><Text style={s.featureTitle}>Dignified Coins</Text><Text style={s.goldLabel}>0 COINS</Text></View><View style={s.profileRow}><Text style={s.featureTitle}>Archive & storage</Text><Text style={s.muted}>Coming soon</Text></View><Pressable onPress={onSettings} style={s.goldButton}><Text style={s.goldButtonText}>⚙  Settings & preferences</Text></Pressable></View>; }
