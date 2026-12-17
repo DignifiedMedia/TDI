@@ -2,12 +2,12 @@
 
 ## This pull request adds
 
-- A package-driven booking request screen. Price and duration are read from active studio packages and booking totals are written server-side by an RPC; requests remain pending until staff confirmation.
+- A package-driven booking request screen. Price and duration are read from active studio packages and booking totals are written server-side by an RPC; requests remain pending until staff confirmation. Confirmed bookings can initiate and verify their deposit through Paystack on the server.
 - Client shoot journey status and a saved pre-shoot checklist with styling notes.
-- Private gallery preview loading through the existing gallery-access Edge Function, customer favourites and print selections.
+- Private gallery preview loading through the existing gallery-access Edge Function, customer favourites and print selections. Clients can also redeem Dignified Coins for eligible original-photo downloads through the existing secure coin-redownload function.
 - Expiring guest gallery deep links. Tokens are generated with cryptographic randomness, SHA-256 hashed at rest, revocable, and return only short-lived preview URLs.
 - Persistent customer support messages, FAQ prompts and a human handoff request. This is not a model-backed AI chatbot.
-- Dignified Coins, archive retrieval, quoted archive checkout and active storage-plan checkout using the existing server-side Paystack verification flow.
+- Dignified Coins wallet and history, coin-powered original-photo downloads, archive retrieval, quoted archive checkout and active storage-plan checkout using server-side payment verification.
 - Cover-template previews and print order requests with prices calculated by a database function from staff-managed active products.
 - A staff operations route for booking status, archive quotes, print orders and print catalogue management.
 - An additive Supabase migration and a rollout checklist.
@@ -19,7 +19,7 @@
 3. Verify the studio-galleries bucket exists and preview_path files have been uploaded.
 4. Configure print products and real prices. New products are inactive by default.
 5. Configure actual active storage plan prices and terms before customers can purchase a plan.
-6. Verify Paystack initialization and transaction verification on staging.
+6. Verify Paystack booking-deposit, archive-retrieval and storage-plan initialization and transaction verification on staging.
 7. Run the Dignified Media TypeScript check, Android bundle/APK workflow and admin build; test booking, gallery, guest link, archive, storage, print request and staff roles.
 
 ## Not activated by this pull request
