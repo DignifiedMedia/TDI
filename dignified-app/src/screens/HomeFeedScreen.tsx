@@ -87,7 +87,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     finally { setLoadingMore(false); }
   }, [supabase, loadingMore, hasMore, posts.length]);
   useEffect(() => { void load(); }, [load]);
-  const publicUrl = (path: string) => supabase?.storage.from("feed-media").getPublicUrl(path).data.publicUrl ?? "";
+  const publicUrl = (path: string, mediaType: string) => supabase?.storage.from("feed-media").getPublicUrl(path, mediaType === "image" ? { transform: { width: 720, quality: 82 } } : undefined).data.publicUrl ?? "";
   const toggle = async (postId: string, kind: "like" | "save") => {
     if (!supabase || !user) { Alert.alert("Sign in required", "Sign in to appreciate and save studio photography."); return; }
     const current = kind === "like" ? liked : saved;
@@ -167,7 +167,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const withdraw = async (submissionId:string) => { if (!supabase) return; const {data,error:withdrawError}=await supabase.rpc("withdraw_feed_submission",{p_submission_id:submissionId}); if(withdrawError) Alert.alert("Unable to withdraw",withdrawError.message); else {Alert.alert(data ? "Consent withdrawn" : "Request not found","Your contribution has been removed from public display."); await load();} };
   const renderPostImage = (post: FeedPost, index: number) => {
     const media = [...(post.media ?? [])].sort((a,b) => a.sort_order-b.sort_order)[0];
-    const uri = media ? publicUrl(media.storage_path) : "";
+    const uri = media ? publicUrl(media.storage_path, media.media_type) : "";
     if (!uri) return <View style={[styles.postImage, styles.imageFallback]}><Text style={styles.fallbackText}>DIGNIFIED MEDIA</Text></View>;
     const imageStyle = [styles.postImage, index % 3 === 0 && styles.tallImage];
     return media?.media_type === "video"
