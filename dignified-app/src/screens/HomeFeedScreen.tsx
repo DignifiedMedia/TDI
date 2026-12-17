@@ -252,17 +252,19 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     {!!error && <View style={styles.notice}><Text style={styles.noticeText}>{error}</Text><Pressable onPress={() => void load()}><Text style={styles.retry}>RETRY</Text></Pressable></View>}
     {!loading && posts.length === 0 && <View style={styles.empty}><Text style={styles.emptyTitle}>A beautiful story is coming.</Text><Text style={styles.emptyText}>New studio photography and approved client highlights will appear here.</Text></View>}
     <View style={styles.grid}>
-      {visiblePosts.filter(p => !p.is_featured).map((post,index) => <Pressable key={post.id} onPress={() => {setSelectedPost(post);void track(post.id,"view");}} style={styles.postCard}>
-        {renderPostImage(post,index)}
-        <Text style={styles.postTitle} numberOfLines={1}>{post.title || post.category?.name || "Studio moment"}</Text>
-        {!!post.caption && <Text style={styles.postCaption} numberOfLines={2}>{post.caption}</Text>}
+      {visiblePosts.filter(p => !p.is_featured).map((post,index) => <View key={post.id} style={styles.postCard}>
+        <Pressable onPress={() => {setSelectedPost(post);void track(post.id,"view");}}>
+          {renderPostImage(post,index)}
+          <Text style={styles.postTitle} numberOfLines={1}>{post.title || post.category?.name || "Studio moment"}</Text>
+          {!!post.caption && <Text style={styles.postCaption} numberOfLines={2}>{post.caption}</Text>}
+        </Pressable>
         <View style={styles.actions}>
           <Pressable onPress={() => void toggle(post.id,"like")} style={styles.action}><Text style={[styles.actionText,liked.includes(post.id)&&styles.actionSelected]}>{liked.includes(post.id)?"♥":"♡"} Appreciate</Text></Pressable>
           <Pressable onPress={() => void toggle(post.id,"save")} style={styles.action}><Text style={[styles.actionText,saved.includes(post.id)&&styles.actionSelected]}>{saved.includes(post.id)?"▣":"▢"} Save</Text></Pressable>
           <Pressable onPress={() => void share(post)} style={styles.action}><Text style={styles.actionText}>↗</Text></Pressable>
           <Pressable onPress={() => report(post)} style={styles.action}><Text style={styles.actionText}>Report</Text></Pressable>
         </View>
-      </Pressable>)}
+      </View>)}
     </View>
 
     {loadingMore ? <ActivityIndicator color={B.gold} style={{ margin: 18 }} /> : null}
