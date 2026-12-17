@@ -8,7 +8,7 @@ Android-first customer photography app maintained in the TDI repository.
 - Customer home, studio package catalogue and booking requests.
 - Gallery, studio chat, profile and customer services navigation.
 - **Dignified Coins:** the initial configurable reward is 100 coins when a studio booking changes to `ready`; the initial re-download unlock cost is 10 coins per photo. A photo is charged once per customer, and coins cannot be withdrawn or cashed out.
-- **Photo Archive:** customers request recovery, studio staff check availability and enter a quote, then the customer pays the quoted amount through Paystack. Staff still need to locate/recover the original files and mark the request ready.
+- **Photo Archive:** customers request recovery, studio staff check availability and enter a quote, then the customer pays the quoted amount through Paystack. Staff still need to locate/recover the original files, attach the recovered private gallery and mark the request ready; the customer can then open it from the Gallery tab.
 - **Cover Templates:** wedding, birthday and newborn designs. Customers choose a photo from their phone and save a portrait JPEG or share it using the native share sheet.
 - **Storage subscriptions:** active plans are loaded from the database and purchased through Paystack. No plans are activated or priced by default; the studio must create real plans before customers can subscribe.
 
