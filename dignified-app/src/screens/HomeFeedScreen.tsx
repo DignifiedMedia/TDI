@@ -249,7 +249,7 @@ Dignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share 
         {!item.consent_withdrawn_at ? <Pressable onPress={() => Alert.alert("Withdraw consent?","Your contribution will be removed from public display.",[{text:"Cancel",style:"cancel"},{text:"Withdraw",style:"destructive",onPress:()=>void withdraw(item.id)}])}><Text style={styles.withdrawText}>WITHDRAW</Text></Pressable> : <Text style={styles.postCaption}>WITHDRAWN</Text>}
       </View>)}
     </View> : null}
-    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Latest photography</Text><Text style={styles.sectionHint}>{visiblePosts.length} PUBLICATIONS</Text></View>
+    <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>{sections.find(s=>s.slug==="latest")?.title || "Latest photography"}</Text><Text style={styles.sectionHint}>{visiblePosts.length} PUBLICATIONS</Text></View>
     <TextInput value={search} onChangeText={setSearch} placeholder="Search portraits, weddings and stories" placeholderTextColor={B.muted} style={styles.searchInput} accessibilityLabel="Search photography" />
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>
       {categories.map(item => <Pressable key={item} onPress={() => setCategory(item)} style={[styles.filter,category===item&&styles.filterActive]}><Text style={[styles.filterText,category===item&&styles.filterTextActive]}>{item==="all"?"All":item[0].toUpperCase()+item.slice(1)}</Text></Pressable>)}
@@ -274,7 +274,7 @@ Dignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share 
     </View>
 
     {loadingMore ? <ActivityIndicator color={B.gold} style={{ margin: 18 }} /> : null}
-    <View style={styles.review}><Text style={styles.reviewTitle}>Client experiences</Text><Text style={styles.reviewText}>Every session is personal. Explore our approved client highlights and discover what your own experience could become.</Text></View>
+    <View style={styles.review}><Text style={styles.reviewTitle}>{sections.find(s=>s.slug==="client-experiences")?.title || "Client experiences"}</Text><Text style={styles.reviewText}>Every session is personal. Explore our approved client highlights and discover what your own experience could become.</Text></View>
     <View style={styles.updates}><Text style={styles.editorialKicker}>BEHIND THE LENS</Text><Text style={styles.reviewTitle}>{sections.find(s=>s.slug==="studio-updates")?.title || "Studio updates"}</Text><Text style={styles.reviewText}>Photography tips, studio news, announcements and special offers from Dignified Media.</Text></View>
     <View style={styles.closing}><Text style={styles.closingTitle}>Let's create something beautiful.</Text><Text style={styles.closingText}>Your next unforgettable moment starts here.</Text><Pressable onPress={onBook} style={styles.closingButton}><Text style={styles.closingButtonText}>RESERVE YOUR SESSION</Text></Pressable></View>
   
