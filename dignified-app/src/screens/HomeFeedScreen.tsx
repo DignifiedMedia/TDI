@@ -113,7 +113,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     const result = exists
       ? await supabase.from(table).delete().eq("post_id", postId).eq("user_id", user.id)
       : await supabase.from(table).insert({ post_id: postId, user_id: user.id });
-    if (result.error) { update(current); Alert.alert("Couldn't update", result.error.message); }
+    if (result.error) { update(current); Alert.alert("Could not update", result.error.message); }
+    else { await supabase.from("feed_analytics").insert({post_id:postId,user_id:user.id,event_type:kind}); }
   };
   const track = async (postId: string | null, eventType: "view" | "share" | "booking_click") => {
     if (!supabase || !user) return;
