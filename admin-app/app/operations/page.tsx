@@ -9,7 +9,7 @@ type PrintOrder = { id: string; status: string; total_kobo: number; delivery_met
 type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
-const printStatuses = ["submitted", "quoted", "awaiting_payment", "paid", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
+const printStatuses = ["submitted", "quoted", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
 
 export default function OperationsPage() {
   const supabase = useMemo<SupabaseClient | null>(() => {

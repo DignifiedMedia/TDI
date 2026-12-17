@@ -120,7 +120,13 @@ Deno.serve(async (req: Request) => {
         .eq("id", paymentId).eq("payer_id", auth.user.id).eq("brand", "studio").single();
       if (paymentError || !payment) return reply({ error: "Deposit payment not found" }, 404);
       if (payment.provider_reference !== reference) return reply({ error: "Payment reference mismatch" }, 400);
-      if (payment.status !== "success") {
+      if (payment.status === "success") {
+        return reply({ status: "success", payment_id: payment.id, booking_id: payment.booking_id });
+      }
+      if (payment.status !== "pending") {
+        return reply({ error: "This deposit payment is not in a payable state" }, 409);
+      }
+      {
         const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
           headers: { Authorization: `Bearer ${paystackKey}` }
         });
@@ -135,10 +141,17 @@ Deno.serve(async (req: Request) => {
           String(tx.metadata?.payment_kind ?? "") !== "booking_deposit") {
           return reply({ error: "Transaction details do not match this booking deposit" }, 409);
         }
-        const { error: updateError } = await admin.from("payments").update({
+        const { data: updatedPayment, error: updateError } = await admin.from("payments").update({
           status: "success", verified_at: new Date().toISOString()
-        }).eq("id", payment.id).eq("status", "pending");
+        }).eq("id", payment.id).eq("status", "pending").select("id").maybeSingle();
         if (updateError) return reply({ error: "Payment verified but deposit record could not be updated" }, 500);
+        if (!updatedPayment) {
+          const { data: currentPayment, error: reloadError } = await admin.from("payments")
+            .select("status").eq("id", payment.id).single();
+          if (reloadError || currentPayment?.status !== "success") {
+            return reply({ error: "Deposit payment status changed; please refresh and verify again" }, 409);
+          }
+        }
       }
       return reply({ status: "success", payment_id: payment.id, booking_id: payment.booking_id });
     }

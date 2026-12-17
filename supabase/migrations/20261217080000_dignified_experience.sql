@@ -37,7 +37,7 @@ create table if not exists public.studio_print_orders (
   id uuid primary key default gen_random_uuid(),
   user_id uuid not null references public.profiles(id) on delete cascade,
   gallery_id uuid not null references public.galleries(id) on delete restrict,
-  status text not null default 'submitted' check (status in ('submitted','quoted','awaiting_payment','paid','in_production','ready_for_collection','dispatched','delivered','cancelled')),
+  status text not null default 'submitted' check (status in ('submitted','quoted','in_production','ready_for_collection','dispatched','delivered','cancelled')),
   total_kobo bigint not null check (total_kobo > 0),
   currency text not null default 'NGN' check (currency = 'NGN'),
   delivery_method text not null default 'collection' check (delivery_method in ('collection','delivery')),
