@@ -13,7 +13,8 @@ export function AuthScreen({ configurationMissing = false, onSkip }: { configura
   }, [entrance]);
   const [name, setName] = useState(""); const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [busy, setBusy] = useState(false);
   async function submit() {
-    if (!email.trim() || password.length < 8) return Alert.alert("Check your details", "Enter a valid email and a password of at least 8 characters.");
+    if (!/^\\S+@\\S+\\.\\S+$/.test(email.trim()) || password.length < 8) return Alert.alert("Check your details", "Enter a valid email and a password of at least 8 characters.");
+    if (mode === "signup" && !name.trim()) return Alert.alert("Name required", "Enter your full name to create an account.");
     setBusy(true);
     try {
       const supabase = getSupabaseClient();
@@ -25,7 +26,7 @@ export function AuthScreen({ configurationMissing = false, onSkip }: { configura
   async function googleSignIn() {
     setBusy(true);
     try {
-      const supabase = getSupabaseClient(); const redirectTo = Linking.createURL("/");
+      const supabase = getSupabaseClient(); const redirectTo = Linking.createURL("auth/callback");
       const { data, error } = await supabase.auth.signInWithOAuth({ provider: "google", options: { redirectTo, skipBrowserRedirect: true } });
       if (error) throw error; if (!data.url) throw new Error("Google sign-in URL was not returned.");
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);

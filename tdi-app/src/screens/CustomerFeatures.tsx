@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import * as MediaLibrary from "expo-media-library";
@@ -13,6 +13,7 @@ type Plan = { id:string; name:string; description:string|null; price_kobo:number
 type Ledger = { id:string; entry_type:string; amount:number; note:string|null; created_at:string };
 type Archive = { id:string; description:string; status:string; quoted_amount_kobo:number|null; recovered_gallery_id:string|null; created_at:string };
 type Photo = { id:string; galleries:{title:string} };
+const NativeViewShot = ViewShot as unknown as React.ComponentType<any>;
 const navy="#17243D", gold="#B38A48";
 const fallback:Template[]=[
 {id:"wedding-classic",template_key:"wedding-classic",category:"wedding",title:"Our Wedding",subtitle:"A day to remember",background_color:"#17243D",accent_color:"#D7B777"},
@@ -120,10 +121,10 @@ export function CustomerFeatures({onBack,onOpenGallery,guestMode=false}:{onBack:
     <Text style={s.heading}>Cover Templates</Text><Text style={s.muted}>Create a portrait cover for WhatsApp or Facebook Status using a photo from your phone.</Text>
     <View style={s.templateRow}>{templates.map(t=><Pressable key={t.id} onPress={()=>setSelected(t)} style={[s.templateChoice,selected.id===t.id&&s.templateSelected]}><Text style={s.cardTitle}>{t.category[0].toUpperCase()+t.category.slice(1)}</Text><Text style={s.small}>{t.title}</Text></Pressable>)}</View>
     <Pressable onPress={pickPhoto} style={s.secondary}><Text style={s.secondaryText}>{photoUri?"Choose a different photo":"Choose photo from phone"}</Text></Pressable>
-    <ViewShot ref={coverShot} options={{format:"jpg",quality:0.94}} style={s.coverShot}><View style={[s.coverCanvas,{backgroundColor:selected.background_color}]}>
+    <NativeViewShot ref={coverShot} options={{format:"jpg",quality:0.94}} style={s.coverShot}><View style={[s.coverCanvas,{backgroundColor:selected.background_color}]}>
      {photoUri?<Image source={{uri:photoUri}} style={s.coverImage} resizeMode="cover"/>:<View style={s.placeholder}><Text style={s.placeholderText}>YOUR PHOTO</Text></View>}
      <View style={[s.coverOverlay,{borderColor:selected.accent_color}]}><Text style={[s.coverBrand,{color:selected.accent_color}]}>DIGNIFIED MEDIA</Text><View style={[s.rule,{backgroundColor:selected.accent_color}]}/><Text style={s.coverTitle}>{selected.title}</Text><Text style={[s.coverSubtitle,{color:selected.accent_color}]}>{selected.subtitle}</Text></View>
-    </View></ViewShot>
+    </View></NativeViewShot>
     <Text style={s.small}>Preview is 3:4 portrait. Save it to your phone or share it from the system share sheet.</Text>
     <View style={s.actions}><Pressable disabled={busy||!photoUri} onPress={()=>exportCover(false)} style={[s.primary,{flex:1}]}><Text style={s.primaryText}>Save cover</Text></Pressable><Pressable disabled={busy||!photoUri} onPress={()=>exportCover(true)} style={[s.secondary,{flex:1}]}><Text style={s.secondaryText}>Share cover</Text></Pressable></View>
    </>}
