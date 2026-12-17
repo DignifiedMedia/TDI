@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import type { CSSProperties, FormEvent } from "react";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 
 type Post = { id: string; title: string | null; caption: string | null; status: string; created_at: string; is_featured: boolean };
@@ -51,7 +52,7 @@ export default function FeedAdminPage() {
   }, [supabase]);
   useEffect(() => { if (user) void load(); else setAuthorised(false); }, [user, load]);
 
-  const signIn = async (event: React.FormEvent) => {
+  const signIn = async (event: FormEvent) => {
     event.preventDefault(); if (!supabase) return;
     setBusy(true); setMessage("");
     const { data, error } = await supabase.auth.signInWithPassword({ email, password });
@@ -118,7 +119,7 @@ export default function FeedAdminPage() {
   };
 
   const logout = async () => { if (supabase) await supabase.auth.signOut(); setUser(null); setAuthorised(false); };
-  const pageStyle: React.CSSProperties = { minHeight: "100vh", background: "#F7F7F5", color: "#172033", fontFamily: "Inter,system-ui,sans-serif", padding: "32px clamp(16px,5vw,64px)" };
+  const pageStyle: CSSProperties = { minHeight: "100vh", background: "#F7F7F5", color: "#172033", fontFamily: "Inter,system-ui,sans-serif", padding: "32px clamp(16px,5vw,64px)" };
   const card: React.CSSProperties = { background: "#fff", border: "1px solid #E2E5EA", borderRadius: 16, padding: 20, marginBottom: 16 };
   if (!supabase) return <main style={pageStyle}><h1>Dignified Media · Feed publishing</h1><p>Configure NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to connect the staff publishing workspace.</p></main>;
   if (!user) return <main style={{ ...pageStyle, display: "grid", placeItems: "center" }}><form onSubmit={signIn} style={{ ...card, width: "min(420px,100%)" }}><small style={{ color: "#A47A2D", letterSpacing: 2 }}>DIGNIFIED MEDIA STUDIOS</small><h1 style={{ color: "#101D35", fontFamily: "Georgia,serif" }}>Feed publishing</h1><p style={{ color: "#747B89", fontSize: 13 }}>Sign in with an authorised studio owner or manager account.</p><label style={{ display: "block", fontSize: 12, marginTop: 16 }}>Email<input required type="email" value={email} onChange={e => setEmail(e.target.value)} style={fieldStyle} /></label><label style={{ display: "block", fontSize: 12, marginTop: 12 }}>Password<input required type="password" value={password} onChange={e => setPassword(e.target.value)} style={fieldStyle} /></label><button disabled={busy} style={buttonStyle}>{busy ? "Signing in…" : "Sign in"}</button>{message && <p role="status">{message}</p>}</form></main>;
