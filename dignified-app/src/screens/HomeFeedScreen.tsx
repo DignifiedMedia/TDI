@@ -34,6 +34,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const [contributionTitle, setContributionTitle] = useState("");
   const [contributionCaption, setContributionCaption] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(true);
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
 
   const load = useCallback(async () => {
@@ -41,10 +43,11 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     try {
       setError("");
       let query = supabase.from("feed_posts").select("id,title,caption,post_type,is_featured,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
-        .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).limit(30);
+        .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).range(0, 29);
       const { data, error: queryError } = await query;
       if (queryError) throw queryError;
       setPosts((data ?? []) as unknown as FeedPost[]);
+      setHasMore((data ?? []).length === 30);
       if (user) {
         const [likes, saves] = await Promise.all([
           supabase.from("feed_likes").select("post_id").eq("user_id", user.id),
@@ -55,8 +58,24 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       }
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load studio publications."); }
     finally { setLoading(false); setRefreshing(false); }
-  }, [supabase, user, category]);
+  }, [supabase, user]);
 
+  const loadMore = useCallback(async () => {
+    if (!supabase || loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    try {
+      const { data, error: nextError } = await supabase.from("feed_posts")
+        .select("id,title,caption,post_type,is_featured,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
+        .eq("brand", "studio").eq("status", "published")
+        .order("is_featured", { ascending: false }).order("published_at", { ascending: false })
+        .range(posts.length, posts.length + 29);
+      if (nextError) throw nextError;
+      const next = (data ?? []) as unknown as FeedPost[];
+      setPosts(current => [...current, ...next]);
+      setHasMore(next.length === 30);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load more publications."); }
+    finally { setLoadingMore(false); }
+  }, [supabase, loadingMore, hasMore, posts.length]);
   useEffect(() => { void load(); }, [load]);
   const publicUrl = (path: string) => supabase?.storage.from("feed-media").getPublicUrl(path).data.publicUrl ?? "";
   const toggle = async (postId: string, kind: "like" | "save") => {
@@ -129,7 +148,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
-    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={B.gold} />}>
+    refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={B.gold} />} scrollEventThrottle={400} onScroll={({ nativeEvent }) => { const nearBottom = nativeEvent.layoutMeasurement.height + nativeEvent.contentOffset.y >= nativeEvent.contentSize.height - 520; if (nearBottom) void loadMore(); }}>
     <View style={styles.header}>
       <View style={styles.brandMark}><Text style={styles.brandAperture}>✧</Text></View>
       <View style={{ flex: 1 }}><Text style={styles.brand}>DIGNIFIED MEDIA</Text><Text style={styles.tagline}>CAPTURE YOUR BEAUTY</Text></View>
@@ -193,7 +212,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       </View>)}
     </View>
 
-    <View style={styles.review}><Text style={styles.reviewStars}>★★★★★</Text><Text style={styles.reviewTitle}>Moments worth remembering.</Text><Text style={styles.reviewText}>Thoughtful photography, a personal experience and memories made to last.</Text></View>
+    {loadingMore ? <ActivityIndicator color={B.gold} style={{ margin: 18 }} /> : null}
+    <View style={styles.review}><Text style={styles.reviewTitle}>The Dignified standard.</Text><Text style={styles.reviewText}>Thoughtful photography, a personal experience and memories made to last.</Text></View>
     <View style={styles.closing}><Text style={styles.closingTitle}>Let's create something beautiful.</Text><Text style={styles.closingText}>Your next unforgettable moment starts here.</Text><Pressable onPress={onBook} style={styles.closingButton}><Text style={styles.closingButtonText}>RESERVE YOUR SESSION</Text></Pressable></View>
   </ScrollView>;
 }
@@ -208,6 +228,6 @@ const styles = StyleSheet.create({
  filters:{gap:8,paddingBottom:13},filter:{paddingHorizontal:13,paddingVertical:8,borderRadius:20,backgroundColor:B.ash},filterActive:{backgroundColor:B.navy},filterText:{fontSize:11,color:B.muted,fontWeight:"700"},filterTextActive:{color:B.white},
  notice:{padding:14,borderRadius:12,backgroundColor:"#FFF8E9",marginBottom:12},noticeText:{fontSize:11,color:"#765E2E"},retry:{fontSize:10,color:B.navy,fontWeight:"900",marginTop:8},empty:{padding:20,backgroundColor:"#F7F7F5",borderRadius:14,marginBottom:14},emptyTitle:{fontSize:16,fontWeight:"800",color:B.navy},emptyText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:6},
  grid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:12},postCard:{width:"48%",backgroundColor:"#FFFFFF",borderWidth:1,borderColor:B.line,borderRadius:14,padding:7,marginBottom:4},imageFallback:{alignItems:"center",justifyContent:"center"},fallbackText:{fontSize:10,letterSpacing:2,color:B.gold,fontWeight:"900"},postTitle:{fontSize:12,fontWeight:"800",color:B.navy,marginTop:8},postCaption:{fontSize:10,lineHeight:15,color:B.muted,marginTop:4},actions:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:9},action:{paddingVertical:5},actionText:{fontSize:9,color:B.muted,fontWeight:"700"},actionSelected:{color:"#A47A2D"},
- contributeCard:{backgroundColor:"#F7F7F5",borderRadius:16,padding:17,marginTop:28},contributeEyebrow:{fontSize:9,letterSpacing:1.7,fontWeight:"900",color:"#A47A2D"},contributeTitle:{fontSize:18,lineHeight:23,fontWeight:"800",color:B.navy,marginTop:8},contributeCopy:{fontSize:11,lineHeight:17,color:B.muted,marginTop:5},contributeInput:{backgroundColor:B.white,borderWidth:1,borderColor:B.line,borderRadius:9,padding:11,fontSize:12,color:B.ink,marginTop:10},selectedPreview:{width:110,height:110,borderRadius:10,marginTop:10},chooseButton:{backgroundColor:B.navy,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},chooseButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.white},submitButton:{backgroundColor:B.gold,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},submitButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.navy},review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewStars:{fontSize:15,letterSpacing:2,color:B.gold},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
+ contributeCard:{backgroundColor:"#F7F7F5",borderRadius:16,padding:17,marginTop:28},contributeEyebrow:{fontSize:9,letterSpacing:1.7,fontWeight:"900",color:"#A47A2D"},contributeTitle:{fontSize:18,lineHeight:23,fontWeight:"800",color:B.navy,marginTop:8},contributeCopy:{fontSize:11,lineHeight:17,color:B.muted,marginTop:5},contributeInput:{backgroundColor:B.white,borderWidth:1,borderColor:B.line,borderRadius:9,padding:11,fontSize:12,color:B.ink,marginTop:10},selectedPreview:{width:110,height:110,borderRadius:10,marginTop:10},chooseButton:{backgroundColor:B.navy,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},chooseButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.white},submitButton:{backgroundColor:B.gold,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},submitButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.navy},review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
  closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
 });
