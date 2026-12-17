@@ -179,7 +179,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
   const categories = ["all","portraits","weddings","birthdays","events","maternity","newborn","studio"];
   const visiblePosts = posts.filter(p => (category === "all" || postCategorySlug(p) === category) && (!search.trim() || [p.title,p.caption,p.category?.name].some(v => v?.toLowerCase().includes(search.trim().toLowerCase()))));
-  const withdraw = async (submissionId:string) => { if (!supabase) return; const {data,error:withdrawError}=await supabase.rpc("withdraw_feed_submission",{p_submission_id:submissionId}); if(withdrawError) Alert.alert("Unable to withdraw",withdrawError.message); else {Alert.alert(data ? "Consent withdrawn" : "Request not found","Your contribution has been removed from public display."); await load();} };
+  const withdraw = async (submissionId:string) => { if (!supabase) return; const {data,error:withdrawError}=await supabase.functions.invoke("withdraw-feed-submission",{body:{submission_id:submissionId}}); if(withdrawError) Alert.alert("Unable to withdraw",withdrawError.message); else {Alert.alert("Consent withdrawn","Your contribution has been removed from public display and its feed media has been deleted."); await load();} };
   const renderPostImage = (post: FeedPost, index: number) => {
     const media = [...(post.media ?? [])].sort((a,b) => a.sort_order-b.sort_order)[0];
     const uri = media ? publicUrl(media.storage_path, media.media_type) : "";
