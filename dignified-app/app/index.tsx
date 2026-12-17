@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { SafeAreaView, ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, SafeAreaView, ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import { theme } from "@dignified/shared/theme";
-import { ActivityIndicator } from "react-native";
 import { useAuth } from "../src/auth/AuthProvider";
 import { AuthScreen } from "../src/screens/AuthScreen";
 
