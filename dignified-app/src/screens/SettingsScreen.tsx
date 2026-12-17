@@ -42,7 +42,8 @@ const groups: { title: string; rows: Row[] }[] = [
     {name:"Promotions and announcements",desc:"Offers and studio announcements"},
     {name:"Account and security alerts",desc:"Important account and sign-in notices"},
     {name:"Important service updates",desc:"Changes that affect your Dignified Media experience"},
-    {name:"Notification schedule",desc:"Set quiet hours for non-urgent notifications",kind:"action"}
+    {name:"Quiet hours enabled",desc:"Pause non-urgent notifications during your quiet hours"},
+    {name:"Notification schedule",desc:"Choose when quiet hours begin and end",kind:"action"}
   ]},
   { title: "PRIVACY & SECURITY", rows: [
     {name:"Profile visibility",desc:"Control profile visibility"},
@@ -76,7 +77,7 @@ const defaults: Preferences = {
   "New messages":true,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
   "Booking updates":true,"Gallery uploads":true,"Payment updates":true,
   "Promotions and announcements":false,"New posts and media":true,"Account and security alerts":true,
-  "Important service updates":true,"Notification schedule":false,"Profile visibility":"private",
+  "Important service updates":true,"Quiet hours enabled":false,"Profile visibility":"private",
   "Login alerts":true, "Quiet hours start":"22:00", "Quiet hours end":"07:00"
 };
 
@@ -118,9 +119,9 @@ export function SettingsScreen({ onBack }: Props) {
     const supabase=getSupabaseClient();setBusy(true);
     try {
       if(modal.field==="quiet-hours") {
-        const validTime=(v:string)=>/^([01]\\d|2[0-3]):[0-5]\\d$/.test(v);
+        const validTime=(v:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
         if(!validTime(value.trim())||!validTime(endValue.trim())) throw new Error("Enter both times in 24-hour HH:MM format, for example 22:00 and 07:00.");
-        const nextPrefs={...prefs,"Notification schedule":true,"Quiet hours start":value.trim(),"Quiet hours end":endValue.trim()};
+        const nextPrefs={...prefs,"Quiet hours enabled":true,"Quiet hours start":value.trim(),"Quiet hours end":endValue.trim()};
         const {error}=await supabase.auth.updateUser({data:{dignified_settings:nextPrefs}});if(error)throw error;
         setPrefs(nextPrefs);Alert.alert("Quiet hours saved",`Non-urgent notifications will be paused from ${value.trim()} to ${endValue.trim()}. Push delivery must enforce this schedule before it affects notifications.`);
       } else if(modal.field==="email") {
