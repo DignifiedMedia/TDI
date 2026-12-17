@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { createClient } from "@dignified/shared/supabase";
+import { getSupabaseClient } from "@dignified/shared/supabase";
 
 type AuthValue = { session: Session | null; user: User | null; loading: boolean };
 const AuthContext = createContext<AuthValue>({ session: null, user: null, loading: true });
@@ -12,7 +12,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     let alive = true;
     let unsubscribe: (() => void) | undefined;
     try {
-      const supabase = createClient();
+      const supabase = getSupabaseClient();
       const { data } = supabase.auth.onAuthStateChange((_event, next) => {
         if (alive) { setSession(next); setLoading(false); }
       });
