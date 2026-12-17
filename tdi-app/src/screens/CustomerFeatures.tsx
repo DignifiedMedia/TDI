@@ -25,7 +25,7 @@ const bytes=(v:number)=>v>=1024**3?(v/1024**3).toFixed(1)+" GB":Math.round(v/102
 export function CustomerFeatures({onBack,guestMode=false}:{onBack:()=>void;guestMode?:boolean}) {
  const {user}=useAuth();
  const [feature,setFeature]=useState<Feature>("coins"),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false);
- const [balance,setBalance]=useState(0),[ledger,setLedger]=useState<Ledger[]>([]),[photos,setPhotos]=useState<Photo[]>([]);
+ const [balance,setBalance]=useState(0),[coinCost,setCoinCost]=useState(10),[sessionReward,setSessionReward]=useState(100),[ledger,setLedger]=useState<Ledger[]>([]),[photos,setPhotos]=useState<Photo[]>([]);
  const [archives,setArchives]=useState<Archive[]>([]),[description,setDescription]=useState("");
  const [plans,setPlans]=useState<Plan[]>([]),[subscriptions,setSubscriptions]=useState<any[]>([]);
  const [templates,setTemplates]=useState<Template[]>(fallback),[selected,setSelected]=useState<Template>(fallback[0]),[photoUri,setPhotoUri]=useState<string|null>(null);
@@ -34,14 +34,16 @@ export function CustomerFeatures({onBack,guestMode=false}:{onBack:()=>void;guest
 
  const loadCoins=useCallback(async()=>{
   if(!user)return;setLoading(true);const db=getSupabaseClient();
-  const [w,l,p]=await Promise.all([
+  const [w,l,p,settings]=await Promise.all([
    db.from("coin_wallets").select("balance").eq("user_id",user.id).maybeSingle(),
    db.from("coin_ledger").select("id,entry_type,amount,note,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(25),
-   db.from("photos").select("id,galleries!inner(title,client_id,delivered_at)").eq("galleries.client_id",user.id).not("galleries.delivered_at","is",null).limit(25)
+   db.from("photos").select("id,galleries!inner(title,client_id,delivered_at)").eq("galleries.client_id",user.id).not("galleries.delivered_at","is",null).limit(25),
+   db.from("studio_loyalty_settings").select("coins_per_completed_session,coins_per_photo_redownload").eq("id",true).maybeSingle()
   ]);
   if(w.error)Alert.alert("Coins unavailable",w.error.message);else setBalance(w.data?.balance??0);
   if(l.error)Alert.alert("Coin history unavailable",l.error.message);else setLedger((l.data??[]) as Ledger[]);
   if(p.error)Alert.alert("Photos unavailable",p.error.message);else setPhotos((p.data??[]) as unknown as Photo[]);
+  if(settings.data){setCoinCost(Number(settings.data.coins_per_photo_redownload));setSessionReward(Number(settings.data.coins_per_completed_session));}
   setLoading(false);
  },[user]);
  const loadArchives=useCallback(async()=>{
@@ -104,7 +106,7 @@ export function CustomerFeatures({onBack,guestMode=false}:{onBack:()=>void;guest
   <ScrollView contentContainerStyle={s.body}>{loading&&<ActivityIndicator color={gold} style={{marginVertical:12}}/>}
    {feature==="coins"&&<>
     <Text style={s.heading}>Dignified Coins</Text><Text style={s.muted}>Earn coins when a studio session is marked ready. Use them to unlock photo re-downloads. Coins have no cash value and cannot be withdrawn.</Text>
-    <View style={s.balanceCard}><Text style={s.balanceLabel}>YOUR COIN BALANCE</Text><Text style={s.balance}>{balance.toLocaleString()} <Text style={s.coinUnit}>COINS</Text></Text><Text style={s.balanceFoot}>A photo is charged once to unlock; later downloads of that photo are free.</Text></View>
+    <View style={s.balanceCard}><Text style={s.balanceLabel}>YOUR COIN BALANCE</Text><Text style={s.balance}>{balance.toLocaleString()} <Text style={s.coinUnit}>COINS</Text></Text><Text style={s.balanceFoot}>You earn {sessionReward} coins when a session is marked ready. Each photo costs {coinCost} coins to unlock once; later downloads are free.</Text></View>
     <Text style={s.section}>Delivered photos</Text>{photos.length===0?<Empty title="No delivered photos yet" body="Eligible delivered photos will appear here."/>:photos.map(p=><View key={p.id} style={s.card}><Text style={s.cardTitle}>{p.galleries?.title||"Your photo"}</Text><Text style={s.muted}>Unlock with coins, then download again without another charge.</Text><Pressable disabled={busy} onPress={()=>redeem(p.id)} style={s.primary}><Text style={s.primaryText}>{busy?"Please wait…":"Unlock / download photo"}</Text></Pressable></View>)}
     <Text style={s.section}>Coin activity</Text>{ledger.length===0?<Empty title="No coin activity" body="Rewards and redemptions appear here."/>:ledger.map(l=><View key={l.id} style={s.ledger}><View style={{flex:1}}><Text style={s.cardTitle}>{l.note||l.entry_type.replaceAll("_"," ")}</Text><Text style={s.small}>{new Date(l.created_at).toLocaleDateString()}</Text></View><Text style={[s.amount,l.amount>0?s.positive:s.negative]}>{l.amount>0?"+":""}{l.amount}</Text></View>)}
    </>}
