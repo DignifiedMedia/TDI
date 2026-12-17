@@ -100,9 +100,12 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       : await supabase.from(table).insert({ post_id: postId, user_id: user.id });
     if (result.error) { update(current); Alert.alert("Couldn't update", result.error.message); }
   };
-  const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("
-") + "
-Dignified Media" }); } catch { Alert.alert("Share unavailable", "Please try again."); } };
+  const track = async (postId: string | null, eventType: "view" | "share" | "booking_click") => {
+    if (!supabase || !user) return;
+    const { error: trackError } = await supabase.from("feed_analytics").insert({ post_id: postId, user_id: user.id, event_type: eventType });
+    if (trackError) console.warn("Feed analytics:", trackError.message);
+  };
+  const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
   const refresh = () => { setRefreshing(true); void load(); };
   const chooseContribution = async () => {
     if (!user) { Alert.alert("Sign in required", "Sign in to submit a photograph for studio review."); return; }
@@ -173,8 +176,8 @@ Dignified Media" }); } catch { Alert.alert("Share unavailable", "Please try agai
     </View>
 
     <Text style={styles.welcome}>WELCOME{user?.user_metadata?.full_name ? ", " + String(user.user_metadata.full_name).split(" ")[0].toUpperCase() : ""}</Text>
-    <Text style={styles.heading}>Every moment deserves to be remembered.</Text>
-    <Text style={styles.intro}>Discover beautiful moments, explore our work and create yours.</Text>
+    <Text style={styles.heading}>Every moment deserves to be timeless.</Text>
+    <Text style={styles.intro}>Discover our photography, explore inspiration and create memories worth keeping.</Text>
 
     <ImageBackground source={{ uri: heroImage }} imageStyle={styles.heroImage} style={styles.hero}>
       <View style={styles.heroShade} />
