@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build downloadable Android APK (GitHub runner)
+    name: Build standalone Android APK (embedded JS bundle)
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -86,29 +86,35 @@ jobs:
           NODE_ENV: production
         run: pnpm exec expo prebuild --platform android --non-interactive --no-install
 
-      - name: Build debug APK with Gradle
+      # A standalone APK must contain its own production JS/Hermes bundle.
+      # assembleDebug omits that bundle and expects Metro to be running.
+      - name: Build standalone release APK
         working-directory: tdi-app/android
         env:
           NODE_ENV: production
         run: |
           chmod +x ./gradlew
-          ./gradlew --no-daemon --stacktrace assembleDebug
+          ./gradlew --no-daemon --stacktrace assembleRelease
 
-      - name: Validate and stage APK
+      - name: Validate embedded JavaScript bundle and stage APK
         run: |
-          APK="tdi-app/android/app/build/outputs/apk/debug/app-debug.apk"
+          APK="tdi-app/android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
           mkdir -p dist
-          cp "$APK" dist/Dignified-Media-debug.apk
-          unzip -t dist/Dignified-Media-debug.apk
-          unzip -l dist/Dignified-Media-debug.apk | grep -q 'AndroidManifest.xml'
-          echo "APK built successfully ($(du -h dist/Dignified-Media-debug.apk | cut -f1))." >> "$GITHUB_STEP_SUMMARY"
+          cp "$APK" dist/Dignified-Media-Android.apk
+          unzip -t dist/Dignified-Media-Android.apk
+          unzip -l dist/Dignified-Media-Android.apk | grep -q 'AndroidManifest.xml'
+          if ! unzip -l dist/Dignified-Media-Android.apk | grep -Eq 'assets/index.android.bundle(\.hbc)?$'; then
+            echo "Standalone APK is missing assets/index.android.bundle (or Hermes .hbc bundle)." >&2
+            exit 1
+          fi
+          echo "Standalone APK built with embedded JavaScript bundle ($(du -h dist/Dignified-Media-Android.apk | cut -f1))." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK to GitHub Actions
         uses: actions/upload-artifact@v4
         with:
           name: Dignified-Media-Android-APK
-          path: dist/Dignified-Media-debug.apk
+          path: dist/Dignified-Media-Android.apk
           if-no-files-found: error
           retention-days: 30
 
@@ -118,6 +124,6 @@ jobs:
         with:
           tag_name: ${{ inputs.release_tag }}
           name: ${{ inputs.release_name || inputs.release_tag }}
-          files: dist/Dignified-Media-debug.apk
+          files: dist/Dignified-Media-Android.apk
           generate_release_notes: true
           fail_on_unmatched_files: true
