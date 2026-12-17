@@ -261,9 +261,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
           <Pressable onPress={() => void toggle(post.id,"save")} style={styles.action}><Text style={[styles.actionText,saved.includes(post.id)&&styles.actionSelected]}>{saved.includes(post.id)?"▣":"▢"} Save</Text></Pressable>
           <Pressable onPress={() => void share(post)} style={styles.action}><Text style={styles.actionText}>↗</Text></Pressable>
           <Pressable onPress={() => report(post)} style={styles.action}><Text style={styles.actionText}>Report</Text></Pressable>
-          <Pressable onPress={() => report(post)} style={styles.action}><Text style={styles.actionText}>Report</Text></Pressable>
         </View>
-      </View>)}
+      </Pressable>)}
     </View>
 
     {loadingMore ? <ActivityIndicator color={B.gold} style={{ margin: 18 }} /> : null}
