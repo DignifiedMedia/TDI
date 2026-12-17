@@ -65,7 +65,7 @@ create index if not exists studio_print_orders_user_idx on public.studio_print_o
 create index if not exists studio_print_orders_status_idx on public.studio_print_orders(status,created_at desc);
 
 create or replace function public.is_studio_operations_staff()
-returns boolean language sql stable security definer set search_path = public
+returns boolean language sql stable security definer set search_path = ''
 as $$
   select exists (
     select 1 from public.staff_memberships sm
@@ -158,7 +158,7 @@ create or replace function public.request_studio_booking(
   p_starts_at timestamptz,
   p_notes text default null
 )
-returns uuid language plpgsql security definer set search_path = public
+returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare
   actor uuid := auth.uid();
@@ -201,7 +201,7 @@ create or replace function public.create_studio_print_order(
   p_delivery_address text default null,
   p_customer_note text default null
 )
-returns uuid language plpgsql security definer set search_path = public
+returns uuid language plpgsql security definer set search_path = ''
 as $$
 declare
   actor uuid := auth.uid();
@@ -283,7 +283,7 @@ create policy session_categories_staff_manage on public.session_categories for a
 create policy conversations_staff_read on public.conversations for select to authenticated
   using (public.is_studio_operations_staff() and brand = 'studio');
 create or replace function public.request_studio_human_handoff(p_conversation_id uuid)
-returns boolean language plpgsql security definer set search_path = public
+returns boolean language plpgsql security definer set search_path = ''
 as $
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;

@@ -5,7 +5,7 @@
 - A package-driven booking request screen. Price and duration are read from active studio packages and booking totals are written server-side by an RPC; requests remain pending until staff confirmation. Confirmed bookings can initiate and verify their deposit through Paystack on the server.
 - Client shoot journey status and a saved pre-shoot checklist with styling notes.
 - Private gallery preview loading through the existing gallery-access Edge Function, customer favourites and print selections. Clients can also redeem Dignified Coins for eligible original-photo downloads through the existing secure coin-redownload function.
-- Expiring guest gallery deep links. Tokens are generated with cryptographic randomness, SHA-256 hashed at rest, revocable, and return only short-lived preview URLs.
+- Expiring guest gallery deep links. Tokens are generated with cryptographic randomness, SHA-256 hashed at rest, revocable, and return only short-lived preview URLs. The public guest-read action does not require a session JWT at the gateway; create/revoke actions validate the user's JWT inside the function.
 - Persistent customer support messages, FAQ prompts and a human handoff request. This is not a model-backed AI chatbot.
 - Dignified Coins wallet and history, coin-powered original-photo downloads, archive retrieval, quoted archive checkout and active storage-plan checkout using server-side payment verification.
 - Cover-template previews and print order requests with prices calculated by a database function from staff-managed active products.
