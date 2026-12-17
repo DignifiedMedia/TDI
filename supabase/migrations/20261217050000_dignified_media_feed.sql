@@ -2,14 +2,14 @@
 -- Ensure every authenticated customer has the profile row referenced by feed and booking records.
 create or replace function public.handle_new_profile()
 returns trigger language plpgsql security definer set search_path = public
-as $
+as $profile$
 begin
   insert into public.profiles(id,display_name)
   values(new.id,coalesce(new.raw_user_meta_data->>'display_name',new.raw_user_meta_data->>'full_name'))
   on conflict(id) do update set display_name=coalesce(public.profiles.display_name,excluded.display_name);
   return new;
 end;
-$;
+$profile$;
 drop trigger if exists on_auth_user_created_profile on auth.users;
 create trigger on_auth_user_created_profile after insert on auth.users
 for each row execute procedure public.handle_new_profile();
