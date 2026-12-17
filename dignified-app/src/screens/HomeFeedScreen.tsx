@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Image, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { Video, ResizeMode } from "expo-av";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { useAuth } from "../auth/AuthProvider";
 
@@ -13,7 +14,7 @@ const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", 
 const inspiration = [
   { title: "Portraits", category: "portraits", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop&q=85" },
   { title: "Weddings", category: "weddings", image: "https://images.unsplash.com/photo-1519741497674-611481863552?w=900&auto=format&fit=crop&q=85" },
-  { title: "Birthdays", category: "birthdays", image: "https://images.unsplash.com/photo-1530103862676-de8c9deBad1a?w=900&auto=format&fit=crop&q=85" },
+  { title: "Birthdays", category: "birthdays", image: "https://images.unsplash.com/photo-1530103862676-de8c9debad1a?w=900&auto=format&fit=crop&q=85" },
   { title: "Maternity", category: "maternity", image: "https://images.unsplash.com/photo-1511895426328-dc8714191300?w=900&auto=format&fit=crop&q=85" },
 ];
 const postCategorySlug = (post: FeedPost) => post.category?.slug ?? "";
@@ -117,9 +118,13 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
   const categories = ["all","portraits","weddings","birthdays","events","maternity","newborn","studio"];
   const renderPostImage = (post: FeedPost, index: number) => {
-    const media = [...(post.media ?? [])].sort((a,b) => a.sort_order-b.sort_order).find(m => m.media_type === "image");
+    const media = [...(post.media ?? [])].sort((a,b) => a.sort_order-b.sort_order)[0];
     const uri = media ? publicUrl(media.storage_path) : "";
-    return uri ? <Image source={{ uri }} style={[styles.postImage, index % 3 === 0 && styles.tallImage]} resizeMode="cover" accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} /> : <View style={[styles.postImage, styles.imageFallback]}><Text style={styles.fallbackText}>DIGNIFIED MEDIA</Text></View>;
+    if (!uri) return <View style={[styles.postImage, styles.imageFallback]}><Text style={styles.fallbackText}>DIGNIFIED MEDIA</Text></View>;
+    const imageStyle = [styles.postImage, index % 3 === 0 && styles.tallImage];
+    return media?.media_type === "video"
+      ? <Video source={{ uri }} style={imageStyle} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false} />
+      : <Image source={{ uri }} style={imageStyle} resizeMode="cover" accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
   };
 
   return <ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
@@ -127,8 +132,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     <View style={styles.header}>
       <View style={styles.brandMark}><Text style={styles.brandAperture}>✧</Text></View>
       <View style={{ flex: 1 }}><Text style={styles.brand}>DIGNIFIED MEDIA</Text><Text style={styles.tagline}>CAPTURE YOUR BEAUTY</Text></View>
-      <Pressable accessibilityLabel="Search" style={styles.headerIcon}><Text style={styles.headerGlyph}>⌕</Text></Pressable>
-      <Pressable accessibilityLabel="Notifications" style={styles.headerIcon}><Text style={styles.headerGlyph}>♧</Text></Pressable>
+      <View style={styles.headerIcon}><Text style={styles.headerGlyph}>⌕</Text></View>
+      <View style={styles.headerIcon}><Text style={styles.headerGlyph}>♧</Text></View>
     </View>
 
     <Text style={styles.welcome}>WELCOME{user?.user_metadata?.full_name ? ", " + String(user.user_metadata.full_name).split(" ")[0].toUpperCase() : ""}</Text>
