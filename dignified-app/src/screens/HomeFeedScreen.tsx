@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Image, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, ImageBackground, Pressable, RefreshControl, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import * as ImagePicker from "expo-image-picker";
+import { Image as CachedImage } from "expo-image";
 import { Video, ResizeMode } from "expo-av";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { useAuth } from "../auth/AuthProvider";
@@ -188,7 +189,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     const imageStyle = [styles.postImage, index % 3 === 0 && styles.tallImage];
     return media?.media_type === "video"
       ? <FeedVideo source={{ uri }} style={imageStyle} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false} />
-      : <Image source={{ uri }} style={imageStyle} resizeMode="cover" accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
+      : <CachedImage source={{ uri }} style={imageStyle} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
   };
 
   return <View style={{flex:1,backgroundColor:B.white}}><ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
@@ -213,7 +214,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Explore services</Text><Text style={styles.sectionHint}>FIND YOUR MOMENT</Text></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.services}>
       {inspiration.map(item => <Pressable key={item.category} onPress={() => { setCategory(item.category); }} style={styles.service}>
-        <Image source={{ uri: item.image }} style={styles.serviceImage} /><Text style={styles.serviceName}>{item.title}</Text>
+        <CachedImage source={{ uri: item.image }} style={styles.serviceImage} contentFit="cover" cachePolicy="disk" transition={180} /><Text style={styles.serviceName}>{item.title}</Text>
       </Pressable>)}
     </ScrollView>
 
@@ -229,7 +230,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       <Text style={styles.contributeCopy}>Client photographs are reviewed by our studio team before they can appear publicly.</Text>
       <TextInput value={contributionTitle} onChangeText={setContributionTitle} placeholder="Give your photograph a title (optional)" placeholderTextColor={B.muted} style={styles.contributeInput} />
       <TextInput value={contributionCaption} onChangeText={setContributionCaption} placeholder="Add a short caption (optional)" placeholderTextColor={B.muted} style={[styles.contributeInput,{height:72,textAlignVertical:"top"}]} multiline />
-      {selectedAsset ? (selectedAsset.type === "video" ? <FeedVideo source={{uri:selectedAsset.uri}} style={styles.selectedPreview} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/> : <Image source={{uri:selectedAsset.uri}} style={styles.selectedPreview} />) : null}
+      {selectedAsset ? (selectedAsset.type === "video" ? <FeedVideo source={{uri:selectedAsset.uri}} style={styles.selectedPreview} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/> : <CachedImage source={{uri:selectedAsset.uri}} style={styles.selectedPreview} contentFit="cover" cachePolicy="disk" transition={180} />) : null}
       <View style={{flexDirection:"row",gap:9,flexWrap:"wrap"}}>
         <Pressable onPress={() => void chooseContribution()} style={styles.chooseButton}><Text style={styles.chooseButtonText}>{selectedAsset ? "CHANGE PHOTOGRAPH" : "CHOOSE PHOTOGRAPH"}</Text></Pressable>
         {selectedAsset ? <Pressable disabled={submitting} onPress={submitContribution} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? "SUBMITTING…" : "SUBMIT FOR REVIEW"}</Text></Pressable> : null}
@@ -280,7 +281,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
             const uri=publicUrl(media.storage_path,media.media_type);
             return media.media_type==="video"
               ? <FeedVideo key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12}} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/>
-              : <Image key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12,backgroundColor:B.ash}} resizeMode="cover" accessibilityLabel={media.alt_text || selectedPost.title || "Dignified Media collection image"}/>;
+              : <CachedImage key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12,backgroundColor:B.ash}} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media.alt_text || selectedPost.title || "Dignified Media collection image"}/>;
           })}
         </ScrollView>
         <Text style={styles.detailTitle}>{selectedPost.title || "Dignified Media collection"}</Text>
