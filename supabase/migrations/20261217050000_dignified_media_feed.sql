@@ -1,4 +1,23 @@
 -- Premium Dignified Media public feed and client-submission moderation.
+-- Ensure every authenticated customer has the profile row referenced by feed and booking records.
+create or replace function public.handle_new_profile()
+returns trigger language plpgsql security definer set search_path = public
+as $
+begin
+  insert into public.profiles(id,display_name)
+  values(new.id,coalesce(new.raw_user_meta_data->>'display_name',new.raw_user_meta_data->>'full_name'))
+  on conflict(id) do update set display_name=coalesce(public.profiles.display_name,excluded.display_name);
+  return new;
+end;
+$;
+drop trigger if exists on_auth_user_created_profile on auth.users;
+create trigger on_auth_user_created_profile after insert on auth.users
+for each row execute procedure public.handle_new_profile();
+insert into public.profiles(id,display_name)
+select id,coalesce(raw_user_meta_data->>'display_name',raw_user_meta_data->>'full_name')
+from auth.users on conflict(id) do nothing;
+
+
 -- Apply to the designated TEST Supabase project first; do not deploy to production without approval.
 
 create table if not exists public.feed_categories (
@@ -124,6 +143,8 @@ create policy feed_posts_staff_update on public.feed_posts for update to authent
   using(public.is_studio_feed_moderator()) with check(public.is_studio_feed_moderator());
 create policy feed_posts_staff_delete on public.feed_posts for delete to authenticated
   using(public.is_studio_feed_moderator());
+create policy feed_posts_client_delete_pending on public.feed_posts for delete to authenticated
+  using(created_by=auth.uid() and source='client' and status='pending_review');
 
 create policy feed_media_public_read on public.feed_media for select to anon,authenticated
   using(exists(select 1 from public.feed_posts p where p.id=post_id and p.brand='studio' and p.status='published'));
@@ -131,6 +152,8 @@ create policy feed_media_owner_or_staff_read on public.feed_media for select to 
   using(exists(select 1 from public.feed_posts p where p.id=post_id and (p.created_by=auth.uid() or public.is_studio_feed_moderator())));
 create policy feed_media_client_add on public.feed_media for insert to authenticated
   with check(exists(select 1 from public.feed_posts p where p.id=post_id and p.created_by=auth.uid() and p.source='client' and p.status='pending_review'));
+create policy feed_media_client_delete_pending on public.feed_media for delete to authenticated
+  using(exists(select 1 from public.feed_posts p where p.id=post_id and p.created_by=auth.uid() and p.source='client' and p.status='pending_review'));
 create policy feed_media_staff_manage on public.feed_media for all to authenticated
   using(public.is_studio_feed_moderator()) with check(public.is_studio_feed_moderator());
 
