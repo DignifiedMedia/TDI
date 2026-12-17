@@ -104,7 +104,7 @@ jobs:
           cp "$APK" dist/TDI-Android.apk
           unzip -t dist/TDI-Android.apk
           unzip -l dist/TDI-Android.apk | grep -q 'AndroidManifest.xml'
-          if ! unzip -l dist/Dignified-Media-Android.apk | grep -Eq 'assets/index.android.bundle(\.hbc)?$'; then
+          if ! unzip -l dist/TDI-Android.apk | grep -Eq 'assets/index.android.bundle(\.hbc)?$'; then
             echo "Standalone APK is missing assets/index.android.bundle (or Hermes .hbc bundle)." >&2
             exit 1
           fi
