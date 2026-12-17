@@ -39,7 +39,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
   const [search, setSearch] = useState("");
-  const [mySubmissions, setMySubmissions] = useState<{id:string;post_id:string;reviewed_at:string|null;consent_withdrawn_at:string|null;post?:{title:string|null;status:string}|null}[]>([]);
+  const [mySubmissions, setMySubmissions] = useState<{id:string;post_id:string;reviewed_at:string|null;consent_withdrawn_at:string|null;change_request_note:string|null;moderation_note:string|null;post?:{title:string|null;status:string}|null}[]>([]);
   const [sections, setSections] = useState<{id:string;slug:string;title:string;subtitle:string|null;layout:string;sort_order:number}[]>([]);
   const [selectedPost, setSelectedPost] = useState<FeedPost|null>(null);
   const [comments, setComments] = useState<{id:string;body:string;created_at:string}[]>([]);
@@ -59,7 +59,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       void AsyncStorage.setItem("dignified-media-public-feed-v1", JSON.stringify(data ?? []));
       setHasMore((data ?? []).length === 30);
       const [mine, configuredSections] = await Promise.all([
-        user ? supabase.from("feed_submissions").select("id,post_id,reviewed_at,consent_withdrawn_at,post:feed_posts(title,status)").eq("submitted_by",user.id).order("created_at",{ascending:false}).limit(10) : Promise.resolve({data:[],error:null}),
+        user ? supabase.from("feed_submissions").select("id,post_id,reviewed_at,consent_withdrawn_at,change_request_note,moderation_note,post:feed_posts(title,status)").eq("submitted_by",user.id).order("created_at",{ascending:false}).limit(10) : Promise.resolve({data:[],error:null}),
         supabase.from("feed_sections").select("id,slug,title,subtitle,layout,sort_order").eq("brand","studio").eq("is_active",true).order("sort_order")
       ]);
       if (!mine.error) setMySubmissions((mine.data ?? []) as any);
@@ -245,7 +245,7 @@ Dignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share 
     {mySubmissions.length > 0 ? <View style={styles.mySubmissions}>
       <Text style={styles.sectionTitle}>Your contributions</Text>
       {mySubmissions.map(item => <View key={item.id} style={styles.submissionRow}>
-        <View style={{flex:1}}><Text style={styles.postTitle}>{item.post?.title || "Your submission"}</Text><Text style={styles.postCaption}>{item.post?.status || "Pending review"}</Text></View>
+        <View style={{flex:1}}><Text style={styles.postTitle}>{item.post?.title || "Your submission"}</Text><Text style={styles.postCaption}>{item.post?.status || "Pending review"}</Text>{item.change_request_note ? <Text style={styles.changeNote}>Studio request: {item.change_request_note}</Text> : null}</View>
         {!item.consent_withdrawn_at ? <Pressable onPress={() => Alert.alert("Withdraw consent?","Your contribution will be removed from public display.",[{text:"Cancel",style:"cancel"},{text:"Withdraw",style:"destructive",onPress:()=>void withdraw(item.id)}])}><Text style={styles.withdrawText}>WITHDRAW</Text></Pressable> : <Text style={styles.postCaption}>WITHDRAWN</Text>}
       </View>)}
     </View> : null}
@@ -321,7 +321,7 @@ const styles = StyleSheet.create({
  grid:{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between",gap:12},postCard:{width:"48%",backgroundColor:"#FFFFFF",borderWidth:1,borderColor:B.line,borderRadius:14,padding:7,marginBottom:4},imageFallback:{alignItems:"center",justifyContent:"center"},fallbackText:{fontSize:10,letterSpacing:2,color:B.gold,fontWeight:"900"},postTitle:{fontSize:12,fontWeight:"800",color:B.navy,marginTop:8},postCaption:{fontSize:10,lineHeight:15,color:B.muted,marginTop:4},actions:{flexDirection:"row",alignItems:"center",justifyContent:"space-between",marginTop:9},action:{paddingVertical:5},actionText:{fontSize:9,color:B.muted,fontWeight:"700"},actionSelected:{color:"#A47A2D"},
  contributeCard:{backgroundColor:"#F7F7F5",borderRadius:16,padding:17,marginTop:28},contributeEyebrow:{fontSize:9,letterSpacing:1.7,fontWeight:"900",color:"#A47A2D"},contributeTitle:{fontSize:18,lineHeight:23,fontWeight:"800",color:B.navy,marginTop:8},contributeCopy:{fontSize:11,lineHeight:17,color:B.muted,marginTop:5},contributeInput:{backgroundColor:B.white,borderWidth:1,borderColor:B.line,borderRadius:9,padding:11,fontSize:12,color:B.ink,marginTop:10},selectedPreview:{width:110,height:110,borderRadius:10,marginTop:10},chooseButton:{backgroundColor:B.navy,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},chooseButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.white},submitButton:{backgroundColor:B.gold,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},submitButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.navy},review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
  detailOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(10,18,32,0.72)",justifyContent:"center",padding:18},detailCard:{backgroundColor:B.white,borderRadius:18,padding:14,maxHeight:"85%"},detailClose:{fontSize:10,fontWeight:"900",color:B.navy,letterSpacing:1},detailTitle:{fontSize:20,fontWeight:"800",color:B.navy,marginTop:12},detailCopy:{fontSize:13,lineHeight:19,color:B.muted,marginTop:7},
- mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},
+ mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},changeNote:{fontSize:10,lineHeight:15,color:"#8A672A",marginTop:4},
  mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},
   closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
 });
