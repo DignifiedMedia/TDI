@@ -40,13 +40,15 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const [mySubmissions, setMySubmissions] = useState<{id:string;post_id:string;reviewed_at:string|null;consent_withdrawn_at:string|null;post?:{title:string|null;status:string}|null}[]>([]);
   const [sections, setSections] = useState<{id:string;slug:string;title:string;subtitle:string|null;layout:string;sort_order:number}[]>([]);
   const [selectedPost, setSelectedPost] = useState<FeedPost|null>(null);
+  const [comments, setComments] = useState<{id:string;body:string;created_at:string}[]>([]);
+  const [commentDraft, setCommentDraft] = useState("");
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
 
   const load = useCallback(async () => {
     if (!supabase) { setError("Connect the Supabase project to load studio publications."); setLoading(false); return; }
     try {
       setError("");
-      let query = supabase.from("feed_posts").select("id,title,caption,post_type,is_featured,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
+      let query = supabase.from("feed_posts").select("id,title,caption,post_type,is_featured,allow_comments,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
         .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).range(0, 29);
       const { data, error: queryError } = await query;
       if (queryError) throw queryError;
@@ -87,6 +89,19 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     finally { setLoadingMore(false); }
   }, [supabase, loadingMore, hasMore, posts.length]);
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    if (!supabase || !selectedPost?.allow_comments) { setComments([]); return; }
+    let active = true;
+    void supabase.from("feed_comments").select("id,body,created_at").eq("post_id",selectedPost.id).eq("status","visible").order("created_at",{ascending:true}).limit(50)
+      .then(({data,error}) => { if(active && !error) setComments(data ?? []); });
+    return () => { active = false; };
+  }, [supabase, selectedPost?.id, selectedPost?.allow_comments]);
+  const addComment = async () => {
+    if (!supabase || !user || !selectedPost || !commentDraft.trim()) { Alert.alert("Sign in required","Sign in to comment on this publication."); return; }
+    const {error:commentError}=await supabase.from("feed_comments").insert({post_id:selectedPost.id,user_id:user.id,body:commentDraft.trim(),status:"pending"});
+    if(commentError) Alert.alert("Comment not submitted",commentError.message);
+    else {setCommentDraft("");Alert.alert("Comment submitted","Your comment will appear after studio moderation.");}
+  };
   const publicUrl = (path: string, mediaType: string) => supabase?.storage.from("feed-media").getPublicUrl(path, mediaType === "image" ? { transform: { width: 720, quality: 82 } } : undefined).data.publicUrl ?? "";
   const toggle = async (postId: string, kind: "like" | "save") => {
     if (!supabase || !user) { Alert.alert("Sign in required", "Sign in to appreciate and save studio photography."); return; }
