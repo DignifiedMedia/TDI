@@ -22,7 +22,9 @@ const groups: { title: string; rows: Row[] }[] = [
   { title: "APP PREFERENCES", rows: [
     {name:"Appearance and theme",desc:"Use the light or dark appearance"},
     {name:"Language and region",desc:"Choose your display language and region",kind:"action"},
-    {name:"Accessibility",desc:"Reduce motion and improve readability"},
+    {name:"Reduce motion",desc:"Limit non-essential animation"},
+    {name:"Larger text",desc:"Prefer larger text throughout the app"},
+    {name:"High contrast",desc:"Increase contrast for improved readability"},
     {name:"Media and data usage",desc:"Manage media loading and data use",kind:"action"},
     {name:"Content preferences",desc:"Choose the content you want to see"},
     {name:"Auto-play videos",desc:"Play videos automatically when available"},
@@ -35,11 +37,13 @@ const groups: { title: string; rows: Row[] }[] = [
     {name:"Mentions",desc:"When someone mentions your account"},
     {name:"Booking updates",desc:"Booking requests, confirmations and reminders"},
     {name:"Gallery uploads",desc:"When new photos are delivered"},
+    {name:"New posts and media",desc:"New studio posts, stories and media"},
     {name:"Payment updates",desc:"Receipts, deposits and payment status"},
     {name:"Promotions and announcements",desc:"Offers and studio announcements"},
     {name:"Account and security alerts",desc:"Important account and sign-in notices"},
     {name:"Important service updates",desc:"Changes that affect your Dignified Media experience"},
-    {name:"Notification schedule",desc:"Pause non-urgent notifications during quiet hours"}
+    {name:"Quiet hours enabled",desc:"Pause non-urgent notifications during your quiet hours"},
+    {name:"Notification schedule",desc:"Choose when quiet hours begin and end",kind:"action"}
   ]},
   { title: "PRIVACY & SECURITY", rows: [
     {name:"Profile visibility",desc:"Control profile visibility"},
@@ -68,13 +72,13 @@ const groups: { title: string; rows: Row[] }[] = [
 ];
 
 const defaults: Preferences = {
-  "Appearance and theme":"light", "Accessibility":false, "Content preferences":true,
+  "Appearance and theme":"light", "Reduce motion":false, "Larger text":false, "High contrast":false, "Content preferences":true,
   "Auto-play videos":false, "Download preferences":"wifi",
   "New messages":true,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
   "Booking updates":true,"Gallery uploads":true,"Payment updates":true,
-  "Promotions and announcements":false,"Account and security alerts":true,
-  "Important service updates":true,"Notification schedule":false,"Profile visibility":"private",
-  "Login alerts":true
+  "Promotions and announcements":false,"New posts and media":true,"Account and security alerts":true,
+  "Important service updates":true,"Quiet hours enabled":false,"Profile visibility":"private",
+  "Login alerts":true, "Quiet hours start":"22:00", "Quiet hours end":"07:00"
 };
 
 export function SettingsScreen({ onBack }: Props) {
@@ -84,6 +88,7 @@ export function SettingsScreen({ onBack }: Props) {
   const [busy,setBusy] = useState(false);
   const [modal,setModal] = useState<{title:string;field:string;secure?:boolean}|null>(null);
   const [value,setValue] = useState("");
+  const [endValue,setEndValue] = useState("");
   const [currentPassword,setCurrentPassword] = useState("");
   const [saving,setSaving] = useState(false);
   const version = Constants.expoConfig?.version ?? "Unavailable";
@@ -106,14 +111,20 @@ export function SettingsScreen({ onBack }: Props) {
   }
 
   function openInput(title:string,field:string,secure=false) {
-    setValue("");setCurrentPassword("");setModal({title,field,secure});
+    setValue("");setEndValue("");setCurrentPassword("");setModal({title,field,secure});
   }
 
   async function submitInput() {
     if(!modal||!value.trim()) return;
     const supabase=getSupabaseClient();setBusy(true);
     try {
-      if(modal.field==="email") {
+      if(modal.field==="quiet-hours") {
+        const validTime=(v:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
+        if(!validTime(value.trim())||!validTime(endValue.trim())) throw new Error("Enter both times in 24-hour HH:MM format, for example 22:00 and 07:00.");
+        const nextPrefs={...prefs,"Quiet hours enabled":true,"Quiet hours start":value.trim(),"Quiet hours end":endValue.trim()};
+        const {error}=await supabase.auth.updateUser({data:{dignified_settings:nextPrefs}});if(error)throw error;
+        setPrefs(nextPrefs);Alert.alert("Quiet hours saved",`Non-urgent notifications will be paused from ${value.trim()} to ${endValue.trim()}. Push delivery must enforce this schedule before it affects notifications.`);
+      } else if(modal.field==="email") {
         const {error}=await supabase.auth.updateUser({email:value.trim()});if(error)throw error;
         Alert.alert("Confirm your new email","Supabase has sent a confirmation message if email-change confirmation is enabled.");
       } else if(modal.field==="phone") {
@@ -156,6 +167,10 @@ export function SettingsScreen({ onBack }: Props) {
       const next=prefs[name]==="wifi"?"any-network":"wifi";
       await savePreference(name,next);
       Alert.alert("Download preference saved",next==="wifi"?"Prefer Wi-Fi for automatic downloads.":"Allow downloads on any network.");
+    } else if(name==="Notification schedule") {
+      openInput("Set notification quiet hours","quiet-hours");
+    } else if(name==="Privacy controls") {
+      Alert.alert("Privacy controls","Profile visibility is saved in your account preferences. Blocking, muting, and profile access enforcement require server-side privacy services and database policies, which are not connected yet.");
     } else if(name==="Language and region"||name==="Media and data usage") {
       Alert.alert(name,"App-wide localization and media delivery controls still need integration.");
     } else if(name==="Connected Google account") {
@@ -212,7 +227,7 @@ export function SettingsScreen({ onBack }: Props) {
       <Text style={s.footer}>DIGNIFIED MEDIA STUDIOS · YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
     </ScrollView>
     <Modal transparent visible={!!modal} animationType="fade" onRequestClose={()=>setModal(null)}>
-      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><>{modal?.field==="password"&&<TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" secureTextEntry style={[s.input,{marginBottom:10}]}/>}<TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"?"phone-pad":"default"} style={s.input}/></><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()||(modal?.field==="password"&&!currentPassword.trim())} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
+      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><>{modal?.field==="password"&&<TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" secureTextEntry style={[s.input,{marginBottom:10}]}/>}<TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="quiet-hours"?"Start time (24-hour HH:MM)":modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"||modal?.field==="quiet-hours"?"numbers-and-punctuation":"default"} style={s.input}/>{modal?.field==="quiet-hours"&&<TextInput value={endValue} onChangeText={setEndValue} placeholder="End time (24-hour HH:MM)" keyboardType="numbers-and-punctuation" style={[s.input,{marginTop:10}]}/>}</><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()||(modal?.field==="password"&&!currentPassword.trim())} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
     </Modal>
   </SafeAreaView>;
 }
