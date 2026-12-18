@@ -284,7 +284,7 @@ create policy conversations_staff_read on public.conversations for select to aut
   using (public.is_studio_operations_staff() and brand = 'studio');
 create or replace function public.request_studio_human_handoff(p_conversation_id uuid)
 returns boolean language plpgsql security definer set search_path = ''
-as $
+as $$
 begin
   if auth.uid() is null then raise exception 'Authentication required'; end if;
   update public.conversations
@@ -292,7 +292,7 @@ begin
     where id = p_conversation_id and client_id = auth.uid() and brand = 'studio';
   return found;
 end;
-$;
+$$;
 revoke all on function public.request_studio_human_handoff(uuid) from public;
 grant execute on function public.request_studio_human_handoff(uuid) to authenticated;
 create policy conversations_staff_update on public.conversations for update to authenticated
