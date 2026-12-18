@@ -22,6 +22,50 @@ Deno.serve(async (req: Request) => {
     const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
     const input = await req.json().catch(() => ({}));
 
+    if (input.action === "initialize_booking_deposit") {
+      const bookingId = typeof input.booking_id === "string" ? input.booking_id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(bookingId)) {
+        return reply({ error: "A valid booking_id is required" }, 400);
+      }
+      const { data: booking, error: bookingError } = await userClient.from("bookings")
+        .select("id,client_id,brand,status,deposit_due_kobo").eq("id", bookingId)
+        .eq("client_id", auth.user.id).eq("brand", "studio").maybeSingle();
+      if (bookingError || !booking) return reply({ error: "Booking not found for this account" }, 404);
+      if (booking.status !== "confirmed") return reply({ error: "The studio must confirm this booking before a deposit can be paid" }, 409);
+      const amount = Number(booking.deposit_due_kobo);
+      if (!Number.isSafeInteger(amount) || amount <= 0) return reply({ error: "No deposit is currently due for this booking" }, 409);
+      const { data: paid, error: paidLookupError } = await admin.from("payments").select("id")
+        .eq("booking_id", bookingId).eq("payer_id", auth.user.id).eq("status", "success").limit(1).maybeSingle();
+      if (paidLookupError) return reply({ error: "Could not check the booking payment status" }, 500);
+      if (paid) return reply({ error: "A deposit has already been recorded for this booking" }, 409);
+
+      const { data: payment, error: paymentError } = await admin.from("payments").insert({
+        booking_id: bookingId, payer_id: auth.user.id, brand: "studio",
+        amount_kobo: amount, currency: "NGN", status: "pending", provider: "paystack"
+      }).select("id").single();
+      if (paymentError || !payment) return reply({ error: "Could not create the deposit payment record" }, 500);
+
+      const response = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${paystackKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: auth.user.email, amount: String(amount), currency: "NGN",
+          metadata: { payment_id: payment.id, booking_id: bookingId, user_id: auth.user.id, payment_kind: "booking_deposit" }
+        })
+      });
+      const init = await response.json().catch(() => null);
+      if (!response.ok || !init?.status || !init?.data?.reference || !init?.data?.authorization_url) {
+        await admin.from("payments").update({ status: "failed" }).eq("id", payment.id);
+        return reply({ error: "Paystack could not initialize the deposit transaction" }, 502);
+      }
+      const { error: referenceError } = await admin.from("payments").update({ provider_reference: init.data.reference }).eq("id", payment.id);
+      if (referenceError) return reply({ error: "Could not save the deposit payment reference" }, 500);
+      return reply({
+        payment_id: payment.id, reference: init.data.reference,
+        authorization_url: init.data.authorization_url, amount_kobo: amount, currency: "NGN"
+      });
+    }
+
     if (input.action === "initialize") {
       const orderType = input.order_type;
       if (orderType !== "archive_retrieval" && orderType !== "storage_subscription") return reply({ error: "Unsupported order type" }, 400);
@@ -65,6 +109,51 @@ Deno.serve(async (req: Request) => {
       const { error: refError } = await admin.from("commerce_orders").update({ provider_reference: init.data.reference }).eq("id", order.id);
       if (refError) return reply({ error: "Could not save payment reference" }, 500);
       return reply({ order_id: order.id, reference: init.data.reference, authorization_url: init.data.authorization_url, amount_kobo: amount, currency: "NGN" });
+    }
+
+    if (input.action === "verify_booking_deposit") {
+      const paymentId = typeof input.payment_id === "string" ? input.payment_id : "";
+      const reference = typeof input.reference === "string" ? input.reference : "";
+      if (!paymentId || !reference) return reply({ error: "payment_id and reference are required" }, 400);
+      const { data: payment, error: paymentError } = await admin.from("payments")
+        .select("id,booking_id,payer_id,brand,amount_kobo,currency,status,provider_reference")
+        .eq("id", paymentId).eq("payer_id", auth.user.id).eq("brand", "studio").single();
+      if (paymentError || !payment) return reply({ error: "Deposit payment not found" }, 404);
+      if (payment.provider_reference !== reference) return reply({ error: "Payment reference mismatch" }, 400);
+      if (payment.status === "success") {
+        return reply({ status: "success", payment_id: payment.id, booking_id: payment.booking_id });
+      }
+      if (payment.status !== "pending") {
+        return reply({ error: "This deposit payment is not in a payable state" }, 409);
+      }
+      {
+        const response = await fetch(`https://api.paystack.co/transaction/verify/${encodeURIComponent(reference)}`, {
+          headers: { Authorization: `Bearer ${paystackKey}` }
+        });
+        const verified = await response.json().catch(() => null);
+        const tx = verified?.data;
+        if (!response.ok || !verified?.status || !tx || tx.status !== "success" ||
+          Number(tx.amount) !== Number(payment.amount_kobo) || tx.currency !== payment.currency ||
+          tx.reference !== payment.provider_reference ||
+          String(tx.metadata?.payment_id ?? "") !== payment.id ||
+          String(tx.metadata?.booking_id ?? "") !== payment.booking_id ||
+          String(tx.metadata?.user_id ?? "") !== auth.user.id ||
+          String(tx.metadata?.payment_kind ?? "") !== "booking_deposit") {
+          return reply({ error: "Transaction details do not match this booking deposit" }, 409);
+        }
+        const { data: updatedPayment, error: updateError } = await admin.from("payments").update({
+          status: "success", verified_at: new Date().toISOString()
+        }).eq("id", payment.id).eq("status", "pending").select("id").maybeSingle();
+        if (updateError) return reply({ error: "Payment verified but deposit record could not be updated" }, 500);
+        if (!updatedPayment) {
+          const { data: currentPayment, error: reloadError } = await admin.from("payments")
+            .select("status").eq("id", payment.id).single();
+          if (reloadError || currentPayment?.status !== "success") {
+            return reply({ error: "Deposit payment status changed; please refresh and verify again" }, 409);
+          }
+        }
+      }
+      return reply({ status: "success", payment_id: payment.id, booking_id: payment.booking_id });
     }
 
     if (input.action === "verify") {

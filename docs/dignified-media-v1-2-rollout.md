@@ -1,0 +1,35 @@
+# Dignified Media 1.2 client experience
+
+## This pull request adds
+
+- A package-driven booking request screen. Price and duration are read from active studio packages and booking totals are written server-side by an RPC; requests remain pending until staff confirmation. Confirmed bookings can initiate and verify their deposit through Paystack on the server.
+- Client shoot journey status and a saved pre-shoot checklist with styling notes.
+- Private gallery preview loading through the existing gallery-access Edge Function, customer favourites and print selections. Clients can also redeem Dignified Coins for eligible original-photo downloads through the existing secure coin-redownload function.
+- Expiring guest gallery deep links. Tokens are generated with cryptographic randomness, SHA-256 hashed at rest, revocable, and return only short-lived preview URLs. The public guest-read action does not require a session JWT at the gateway; create/revoke actions validate the user's JWT inside the function.
+- Persistent customer support messages, FAQ prompts and a human handoff request. This is not a model-backed AI chatbot.
+- Dignified Coins wallet and history, coin-powered original-photo downloads, archive retrieval, quoted archive checkout and active storage-plan checkout using server-side payment verification.
+- Cover-template previews and print order requests with prices calculated by a database function from staff-managed active products.
+- A staff operations route for booking status, archive quotes, print orders and print catalogue management.
+- An additive Supabase migration and a rollout checklist.
+
+## Deployment and verification gates
+
+1. Apply migration 20261217080000_dignified_experience.sql to staging only, then validate SQL and RLS with customer and staff test accounts.
+2. Deploy the gallery-sharing Edge Function with the existing Supabase server secrets.
+3. Verify the studio-galleries bucket exists and preview_path files have been uploaded.
+4. Configure print products and real prices. New products are inactive by default.
+5. Configure actual active storage plan prices and terms before customers can purchase a plan.
+6. Verify Paystack booking-deposit, archive-retrieval and storage-plan initialization and transaction verification on staging.
+7. Run the Dignified Media TypeScript check, Android bundle/APK workflow and admin build; test booking, gallery, guest link, archive, storage, print request and staff roles.
+
+## Not activated by this pull request
+
+- Push notification delivery, device tokens and quiet-hour enforcement.
+- Model-backed AI chat responses.
+- Print checkout/payment capture and shipping integrations. Print orders are requests for staff review.
+- Storage automatic renewal and retention enforcement. No storage plans are activated or priced by this change.
+- A universal web guest-gallery URL. Links use the dignified:// app scheme, so the app must be installed on the guest device.
+- Uploaded/downloadable cover artwork; template cards are previews until actual creative assets are uploaded.
+- Real-time studio slot reservation and photographer assignment. A booking request requires staff confirmation.
+
+No migration or Edge Function is deployed to production by this PR.

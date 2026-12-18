@@ -1,0 +1,413 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { getSupabaseClient } from "@dignified/shared/supabase";
+import { theme } from "@dignified/shared/theme";
+import { useAuth } from "../auth/AuthProvider";
+
+type Mode = "booking" | "gallery" | "chat" | "profile";
+type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
+type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; category?: { name: string } | null };
+type Gallery = { id: string; title: string; delivered_at: string | null };
+type Photo = { id: string; preview_url?: string | null; created_at: string };
+type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
+type Message = { id: string; sender_id: string | null; body: string | null; created_at: string };
+const C = theme.colors;
+const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
+const dateLabel = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
+const emptyChecklist: Checklist = { outfits: false, inspiration: false, shotList: false, location: false, timing: false };
+const journey = ["requested", "confirmed", "shot", "editing", "ready"];
+const statusText: Record<string, string> = { requested: "Request received", confirmed: "Booking confirmed", shot: "Shoot completed", editing: "Editing your photos", ready: "Gallery delivered", cancelled: "Cancelled" };
+
+export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void; onSettings?: () => void }) {
+  const { user } = useAuth();
+  const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [categoryId, setCategoryId] = useState("");
+  const [shootDate, setShootDate] = useState("");
+  const [shootTime, setShootTime] = useState("10:00");
+  const [bookingNotes, setBookingNotes] = useState("");
+  const [prepBookingId, setPrepBookingId] = useState("");
+  const [checklist, setChecklist] = useState<Checklist>(emptyChecklist);
+  const [styleNotes, setStyleNotes] = useState("");
+  const [galleries, setGalleries] = useState<Gallery[]>([]);
+  const [activeGallery, setActiveGallery] = useState<Gallery | null>(null);
+  const [photos, setPhotos] = useState<Photo[]>([]);
+  const [favorites, setFavorites] = useState<string[]>([]);
+  const [printSelection, setPrintSelection] = useState<string[]>([]);
+  const [printProducts, setPrintProducts] = useState<any[]>([]);
+  const [coinBalance, setCoinBalance] = useState(0);
+  const [coinHistory, setCoinHistory] = useState<any[]>([]);
+  const [archiveRequests, setArchiveRequests] = useState<any[]>([]);
+  const [archiveDescription, setArchiveDescription] = useState("");
+  const [plans, setPlans] = useState<any[]>([]);
+  const [subscriptions, setSubscriptions] = useState<any[]>([]);
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [conversationId, setConversationId] = useState("");
+  const [messages, setMessages] = useState<Message[]>([]);
+  const [draft, setDraft] = useState("");
+  const [handoff, setHandoff] = useState(false);
+  const [purchase, setPurchase] = useState<{ order_id: string; reference: string } | null>(null);
+  const [bookingPayment, setBookingPayment] = useState<{ booking_id: string; payment_id: string; reference: string } | null>(null);
+  const [paidBookingIds, setPaidBookingIds] = useState<string[]>([]);
+
+  const loadBookings = useCallback(async () => {
+    if (!supabase || !user) return;
+    const [cats, rows, payments] = await Promise.all([
+      supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
+      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
+      supabase.from("payments").select("booking_id,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success")
+    ]);
+    if (cats.error) setNotice(cats.error.message); else setCategories((cats.data || []) as Category[]);
+    if (!payments.error) setPaidBookingIds((payments.data || []).map((row: any) => row.booking_id).filter(Boolean));
+    if (rows.error) setNotice(rows.error.message);
+    else {
+      setBookings((rows.data || []) as unknown as Booking[]);
+      const upcoming = (rows.data || []).find((row: any) => ["requested", "confirmed"].includes(row.status));
+      if (upcoming) setPrepBookingId(current => current || upcoming.id);
+    }
+  }, [supabase, user]);
+
+  const loadGalleries = useCallback(async () => {
+    if (!supabase || !user) return;
+    const [rows, products] = await Promise.all([
+      supabase.from("galleries").select("id,title,delivered_at").eq("client_id", user.id).not("delivered_at", "is", null).order("delivered_at", { ascending: false }),
+      supabase.from("studio_print_products").select("id,name,description,price_kobo,max_photos,fulfillment_days").eq("is_active", true).order("name")
+    ]);
+    if (rows.error) setNotice(rows.error.message); else setGalleries((rows.data || []) as Gallery[]);
+    if (!products.error) setPrintProducts(products.data || []);
+  }, [supabase, user]);
+
+  const loadProfile = useCallback(async () => {
+    if (!supabase || !user) return;
+    const [wallet, ledger, archives, storage, subs, covers] = await Promise.all([
+      supabase.from("coin_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
+      supabase.from("coin_ledger").select("id,entry_type,amount,balance_after,note,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(8),
+      supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
+      supabase.from("storage_plans").select("id,name,description,price_kobo,billing_interval_days,storage_limit_bytes,retention_days").eq("is_active", true).order("price_kobo"),
+      supabase.from("storage_subscriptions").select("id,status,ends_at,plan:storage_plans(name,storage_limit_bytes,retention_days)").eq("user_id", user.id).order("ends_at", { ascending: false }).limit(5),
+      supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category")
+    ]);
+    if (!wallet.error) setCoinBalance(wallet.data?.balance || 0);
+    if (!ledger.error) setCoinHistory(ledger.data || []);
+    if (!archives.error) setArchiveRequests(archives.data || []);
+    if (!storage.error) setPlans(storage.data || []);
+    if (!subs.error) setSubscriptions(subs.data || []);
+    if (!covers.error) setTemplates(covers.data || []);
+  }, [supabase, user]);
+
+  const loadChat = useCallback(async () => {
+    if (!supabase || !user) return;
+    const { data: existing, error } = await supabase.from("conversations").select("id,human_handoff")
+      .eq("client_id", user.id).eq("brand", "studio").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    let id = existing?.id || "";
+    if (!id && !error) {
+      const created = await supabase.from("conversations").insert({ client_id: user.id, brand: "studio" }).select("id").single();
+      if (!created.error) id = created.data.id;
+      else setNotice(created.error.message);
+    }
+    if (!id) { if (error) setNotice(error.message); return; }
+    setConversationId(id);
+    setHandoff(Boolean(existing?.human_handoff));
+    const result = await supabase.from("messages").select("id,sender_id,body,created_at")
+      .eq("conversation_id", id).order("created_at", { ascending: true }).limit(100);
+    if (result.error) setNotice(result.error.message); else setMessages((result.data || []) as Message[]);
+  }, [supabase, user]);
+
+  useEffect(() => {
+    setNotice("");
+    if (props.mode === "booking") void loadBookings();
+    if (props.mode === "gallery") void loadGalleries();
+    if (props.mode === "profile") void loadProfile();
+    if (props.mode === "chat") void loadChat();
+  }, [props.mode, loadBookings, loadGalleries, loadProfile, loadChat]);
+
+  const loadPreparation = useCallback(async (id: string) => {
+    if (!supabase || !user || !id) return;
+    const result = await supabase.from("studio_preparations").select("checklist,style_notes").eq("booking_id", id).eq("user_id", user.id).maybeSingle();
+    if (result.error) { setNotice(result.error.message); return; }
+    setChecklist({ ...emptyChecklist, ...(result.data?.checklist || {}) });
+    setStyleNotes(result.data?.style_notes || "");
+  }, [supabase, user]);
+  useEffect(() => { if (prepBookingId) void loadPreparation(prepBookingId); }, [prepBookingId, loadPreparation]);
+
+  const payBookingDeposit = async (booking: Booking) => {
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.functions.invoke("customer-purchases", { body: { action: "initialize_booking_deposit", booking_id: booking.id } });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Deposit payment could not be started."); return; }
+    setBookingPayment({ booking_id: booking.id, payment_id: result.data.payment_id, reference: result.data.reference });
+    await Linking.openURL(result.data.authorization_url);
+  };
+  const verifyBookingDeposit = async () => {
+    if (!supabase || !bookingPayment) return;
+    setBusy(true);
+    const result = await supabase.functions.invoke("customer-purchases", {
+      body: { action: "verify_booking_deposit", payment_id: bookingPayment.payment_id, reference: bookingPayment.reference }
+    });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Deposit verification is not complete."); return; }
+    setPaidBookingIds(current => current.includes(bookingPayment.booking_id) ? current : [...current, bookingPayment.booking_id]);
+    setBookingPayment(null); setNotice("Your booking deposit has been verified by Paystack."); await loadBookings();
+  };
+
+  const requestBooking = async () => {
+    if (!supabase || !categoryId) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(shootDate) || !/^\d{2}:\d{2}$/.test(shootTime)) { setNotice("Enter a date as YYYY-MM-DD and time as HH:MM."); return; }
+    const startsAt = new Date(shootDate + "T" + shootTime + ":00");
+    if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) { setNotice("Choose a future date and time."); return; }
+    setBusy(true); setNotice("");
+    const result = await supabase.rpc("request_studio_booking", { p_category_id: categoryId, p_starts_at: startsAt.toISOString(), p_notes: bookingNotes.trim() || null });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else { setBookingNotes(""); setNotice("Booking request sent. Your date is not confirmed until the studio accepts it."); await loadBookings(); }
+  };
+
+  const savePreparation = async (next: Checklist, notes = styleNotes) => {
+    setChecklist(next);
+    if (!supabase || !user || !prepBookingId) return;
+    const result = await supabase.from("studio_preparations").upsert({
+      booking_id: prepBookingId, user_id: user.id, checklist: next, style_notes: notes, updated_at: new Date().toISOString()
+    }, { onConflict: "booking_id,user_id" });
+    if (result.error) setNotice("Preparation notes could not be saved: " + result.error.message);
+    else setNotice("Shoot preparation saved.");
+  };
+
+  const openGallery = async (gallery: Gallery) => {
+    if (!supabase) return;
+    setBusy(true); setNotice(""); setActiveGallery(gallery); setPhotos([]); setFavorites([]); setPrintSelection([]);
+    const [access, selections] = await Promise.all([
+      supabase.functions.invoke("gallery-access", { body: { gallery_id: gallery.id } }),
+      supabase.from("gallery_photo_selections").select("photo_id,selection_type").eq("gallery_id", gallery.id).eq("user_id", user?.id || "")
+    ]);
+    setBusy(false);
+    if (access.error || access.data?.error) { setNotice(access.data?.error || access.error?.message || "Gallery could not be opened."); setActiveGallery(null); return; }
+    setPhotos((access.data?.photos || []) as Photo[]);
+    if (!selections.error) {
+      setFavorites((selections.data || []).filter((row: any) => row.selection_type === "favorite").map((row: any) => row.photo_id));
+      setPrintSelection((selections.data || []).filter((row: any) => row.selection_type === "print").map((row: any) => row.photo_id));
+    }
+  };
+
+  const unlockOriginal = async (photoId: string) => {
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.functions.invoke("coin-redownload", { body: { photo_id: photoId } });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "The original could not be unlocked."); return; }
+    Alert.alert("Original photograph ready", "Coins charged: " + result.data.coins_charged, [
+      { text: "Download original", onPress: () => { void Linking.openURL(result.data.url); } },
+      { text: "Close", style: "cancel" }
+    ]);
+  };
+
+  const toggleSelection = async (photoId: string, kind: "favorite" | "print") => {
+    if (!supabase || !user || !activeGallery) return;
+    const current = kind === "favorite" ? favorites : printSelection;
+    const exists = current.includes(photoId);
+    const setter = kind === "favorite" ? setFavorites : setPrintSelection;
+    setter(exists ? current.filter(id => id !== photoId) : [...current, photoId]);
+    const result = exists
+      ? await supabase.from("gallery_photo_selections").delete().eq("gallery_id", activeGallery.id).eq("photo_id", photoId).eq("user_id", user.id).eq("selection_type", kind)
+      : await supabase.from("gallery_photo_selections").upsert({ gallery_id: activeGallery.id, photo_id: photoId, user_id: user.id, selection_type: kind }, { onConflict: "user_id,photo_id,selection_type" });
+    if (result.error) { setter(current); setNotice(result.error.message); }
+  };
+
+  const shareGallery = async () => {
+    if (!supabase || !activeGallery) return;
+    setBusy(true);
+    const result = await supabase.functions.invoke("gallery-sharing", { body: { action: "create", gallery_id: activeGallery.id, expires_in_hours: 72 } });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Could not create a gallery link."); return; }
+    await Share.share({ message: "Private Dignified Media gallery: " + result.data.deep_link + "\nLink expires " + dateLabel(result.data.expires_at) + "." });
+  };
+
+  const orderPrints = async (product: any) => {
+    if (!supabase || !activeGallery || !printSelection.length) return;
+    setBusy(true);
+    const result = await supabase.rpc("create_studio_print_order", {
+      p_gallery_id: activeGallery.id,
+      p_items: [{ product_id: product.id, photo_ids: printSelection, quantity: 1 }],
+      p_delivery_method: "collection",
+      p_delivery_address: null,
+      p_customer_note: "Created from the Dignified Media client app"
+    });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else { setPrintSelection([]); Alert.alert("Print request sent", "The studio will confirm production details and payment separately."); }
+  };
+  const requestPrint = () => {
+    if (!printSelection.length) { setNotice("Select at least one photograph for printing."); return; }
+    if (!printProducts.length) { setNotice("The studio has not published print products and prices yet."); return; }
+    Alert.alert("Choose a print product", "The studio will review this request.", [
+      { text: "Cancel", style: "cancel" },
+      ...printProducts.map(product => ({ text: product.name + " · " + money(Number(product.price_kobo)), onPress: () => { void orderPrints(product); } }))
+    ]);
+  };
+
+  const requestArchive = async () => {
+    if (!supabase || !user || archiveDescription.trim().length < 10) { setNotice("Describe the missing photographs in at least 10 characters."); return; }
+    setBusy(true);
+    const result = await supabase.from("archive_retrieval_requests").insert({ user_id: user.id, description: archiveDescription.trim(), status: "pending_review" });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else { setArchiveDescription(""); setNotice("Archive search request received. The studio will check availability and provide a quote."); await loadProfile(); }
+  };
+
+  const purchaseService = async (type: "archive_retrieval" | "storage_subscription", id: string) => {
+    if (!supabase) return;
+    setBusy(true);
+    const body = type === "archive_retrieval"
+      ? { action: "initialize", order_type: type, archive_request_id: id }
+      : { action: "initialize", order_type: type, storage_plan_id: id };
+    const result = await supabase.functions.invoke("customer-purchases", { body });
+    setBusy(false);
+    if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Payment could not be started."); return; }
+    setPurchase({ order_id: result.data.order_id, reference: result.data.reference });
+    await Linking.openURL(result.data.authorization_url);
+  };
+  const verifyPurchase = async () => {
+    if (!supabase || !purchase) return;
+    setBusy(true);
+    const result = await supabase.functions.invoke("customer-purchases", { body: { action: "verify", order_id: purchase.order_id, reference: purchase.reference } });
+    setBusy(false);
+    if (result.error || result.data?.error) setNotice(result.data?.error || result.error?.message || "Payment verification is not complete.");
+    else { setPurchase(null); setNotice("Payment verified by the server."); await loadProfile(); }
+  };
+
+  const sendMessage = async () => {
+    if (!supabase || !user || !conversationId || !draft.trim()) return;
+    setBusy(true);
+    const result = await supabase.from("messages").insert({ conversation_id: conversationId, sender_id: user.id, body: draft.trim() });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message); else { setDraft(""); await loadChat(); }
+  };
+  const requestHuman = async () => {
+    if (!supabase || !conversationId) return;
+    setBusy(true);
+    const result = await supabase.rpc("request_studio_human_handoff", { p_conversation_id: conversationId });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message); else { setHandoff(true); setNotice("A request for a studio representative was recorded."); }
+  };
+
+  const Header = ({ title, subtitle }: { title: string; subtitle: string }) => <View style={s.header}>
+    {!!props.onBack && <Pressable onPress={props.onBack}><Text style={s.back}>← BACK</Text></Pressable>}
+    <Text style={s.eyebrow}>DIGNIFIED MEDIA · CLIENT STUDIO</Text><Text style={s.heading}>{title}</Text><Text style={s.sub}>{subtitle}</Text>
+  </View>;
+  const Notice = () => notice ? <Text style={s.notice}>{notice}</Text> : null;
+  const Button = ({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) =>
+    <Pressable disabled={disabled || busy} onPress={onPress} style={[s.button, (disabled || busy) && s.disabled]}><Text style={s.buttonText}>{busy ? "Please wait…" : label}</Text></Pressable>;
+
+  if (!supabase || !user) return <View style={s.center}><Text style={s.heading}>Sign in to continue</Text><Text style={s.sub}>Your studio services are private to your Dignified Media account.</Text></View>;
+
+  return <ScrollView style={s.page} contentContainerStyle={s.body}>
+    {props.mode === "booking" && <>
+      <Header title="Book your session" subtitle="Choose a studio package and request a date. Staff confirm the booking after checking availability." /><Notice />
+      <Text style={s.section}>STUDIO PACKAGES</Text>
+      {categories.length ? categories.map(item => <Pressable key={item.id} onPress={() => setCategoryId(item.id)} style={[s.card, categoryId === item.id && s.selected]}>
+        <View style={s.row}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.price}>{money(Number(item.price_kobo))}</Text></View>
+        {!!item.description && <Text style={s.copy}>{item.description}</Text>}
+        <Text style={s.small}>Deposit {money(Number(item.deposit_kobo))} · {item.duration_minutes} minutes</Text>
+      </Pressable>) : <View style={s.card}><Text style={s.cardTitle}>Packages not published yet</Text><Text style={s.copy}>The studio team will publish categories and prices here.</Text></View>}
+      <Text style={s.section}>REQUEST A DATE</Text>
+      <TextInput value={shootDate} onChangeText={setShootDate} placeholder="Date · YYYY-MM-DD" style={s.input} />
+      <TextInput value={shootTime} onChangeText={setShootTime} placeholder="Time · HH:MM (24-hour)" style={s.input} />
+      <TextInput value={bookingNotes} onChangeText={setBookingNotes} placeholder="Tell us about your shoot (optional)" multiline style={[s.input, s.multiline]} />
+      <Button label="Send booking request" onPress={() => void requestBooking()} disabled={!categoryId || !shootDate || !shootTime} />
+      <Text style={s.section}>MY SHOOT JOURNEY</Text>
+      {bookings.length ? bookings.map(booking => <View key={booking.id} style={s.card}>
+        <Text style={s.cardTitle}>{booking.category?.name || "Studio session"}</Text><Text style={s.copy}>{dateLabel(booking.starts_at)} · {statusText[booking.status] || booking.status}</Text>
+        <View style={s.timeline}>{journey.map((step,index) => <View key={step} style={s.timelineRow}><View style={[s.dot, journey.indexOf(booking.status) >= index && s.dotActive]} /><Text style={s.small}>{statusText[step]}</Text></View>)}</View>
+        <Text style={s.small}>Package {money(Number(booking.total_kobo))} · Deposit {money(Number(booking.deposit_due_kobo))}</Text>
+        {booking.status === "confirmed" && Number(booking.deposit_due_kobo) > 0 && !paidBookingIds.includes(booking.id)
+          ? <Button label={bookingPayment?.booking_id === booking.id ? "Verify deposit payment" : "Pay deposit " + money(Number(booking.deposit_due_kobo))}
+              onPress={() => bookingPayment?.booking_id === booking.id ? void verifyBookingDeposit() : void payBookingDeposit(booking)} />
+          : paidBookingIds.includes(booking.id) ? <Text style={s.link}>✓ Deposit payment received</Text> : null}
+        {["requested","confirmed"].includes(booking.status) && <Pressable onPress={() => { setPrepBookingId(booking.id); void loadPreparation(booking.id); }}><Text style={s.link}>Prepare for this shoot →</Text></Pressable>}
+      </View>) : <Text style={s.copy}>Your booking requests and progress updates will appear here.</Text>}
+      {!!prepBookingId && <View style={s.card}><Text style={s.cardTitle}>Pre-shoot preparation</Text><Text style={s.copy}>Keep your ideas and shoot-day checklist together.</Text>
+        {([{key:"outfits",label:"Choose outfits and wardrobe"},{key:"inspiration",label:"Save pose and style inspiration"},{key:"shotList",label:"Prepare a shot list"},{key:"location",label:"Confirm the location"},{key:"timing",label:"Review shoot-day timing"}] as const).map(item =>
+          <Pressable key={item.key} style={s.checkRow} onPress={() => void savePreparation({ ...checklist, [item.key]: !checklist[item.key] })}><Text style={s.check}>{checklist[item.key] ? "✓" : "○"}</Text><Text style={s.copy}>{item.label}</Text></Pressable>)}
+        <TextInput value={styleNotes} onChangeText={setStyleNotes} placeholder="Moodboard, makeup, wardrobe or photographer notes" multiline style={[s.input,s.multiline]} />
+        <Button label="Save preparation notes" onPress={() => void savePreparation(checklist)} />
+      </View>}
+    </>}
+
+    {props.mode === "gallery" && <>
+      <Header title="Your private gallery" subtitle="View delivered photographs, save favourites, share a guest preview and request prints." /><Notice />
+      {!activeGallery ? (galleries.length ? galleries.map(gallery => <Pressable key={gallery.id} style={s.card} onPress={() => void openGallery(gallery)}>
+        <Text style={s.cardTitle}>{gallery.title}</Text><Text style={s.copy}>{gallery.delivered_at ? "Delivered " + dateLabel(gallery.delivered_at) : "In preparation"}</Text><Text style={s.link}>Open secure gallery →</Text>
+      </Pressable>) : <View style={s.card}><Text style={s.cardTitle}>No galleries yet</Text><Text style={s.copy}>Your private photographs will appear here after the studio delivers them.</Text></View>) : <>
+        <Pressable onPress={() => setActiveGallery(null)}><Text style={s.link}>← All galleries</Text></Pressable>
+        <Text style={s.cardTitle}>{activeGallery.title}</Text><Text style={s.copy}>Previews use short-lived secure links. Original downloads remain protected by studio policy.</Text>
+        <View style={s.row}><Text style={s.small}>{favorites.length} favourites · {printSelection.length} print selections</Text><Pressable onPress={() => void shareGallery()}><Text style={s.link}>Share guest preview</Text></Pressable></View>
+        <View style={s.grid}>{photos.map(photo => <View key={photo.id} style={s.photoCard}>
+          {photo.preview_url ? <Image source={{ uri: photo.preview_url }} style={s.photo} resizeMode="cover" /> : <View style={[s.photo,s.photoBlank]}><Text style={s.small}>Preview unavailable</Text></View>}
+          <View style={s.row}><Pressable onPress={() => void toggleSelection(photo.id,"favorite")}><Text style={s.photoAction}>{favorites.includes(photo.id) ? "♥ Saved" : "♡ Save"}</Text></Pressable><Pressable onPress={() => void toggleSelection(photo.id,"print")}><Text style={s.photoAction}>{printSelection.includes(photo.id) ? "✓ Print" : "＋ Print"}</Text></Pressable></View>
+          <Pressable onPress={() => void unlockOriginal(photo.id)}><Text style={s.link}>Unlock original with coins</Text></Pressable>
+        </View>)}</View>
+        <Button label="Request prints for selected photos" onPress={requestPrint} disabled={!printSelection.length} />
+      </>}
+    </>}
+
+    {props.mode === "chat" && <>
+      <Header title="Studio support" subtitle="Ask about packages, bookings, corrections, galleries and archive retrieval." /><Notice />
+      <View style={s.card}><Text style={s.cardTitle}>Guided help</Text><Text style={s.copy}>Choose a question to send to the studio. A staff member can take over at any time.</Text>
+        {["What is included in my package?","How do I request a correction?","When will my gallery be ready?","Can you retrieve older photographs?"].map(question => <Pressable key={question} style={s.quick} onPress={() => setDraft(question)}><Text style={s.link}>{question}  ›</Text></Pressable>)}
+        <Pressable onPress={() => void requestHuman()}><Text style={s.link}>Request a human representative →</Text></Pressable>
+        {handoff && <Text style={s.small}>A human handoff has been requested.</Text>}
+      </View>
+      <View style={s.messages}>{messages.map(item => <View key={item.id} style={[s.bubble,item.sender_id === user.id ? s.own : s.staff]}><Text style={item.sender_id === user.id ? s.ownText : s.messageText}>{item.body}</Text><Text style={s.messageTime}>{dateLabel(item.created_at)}</Text></View>)}</View>
+      <TextInput value={draft} onChangeText={setDraft} placeholder="Write a message to the studio…" multiline style={[s.input,s.multiline]} />
+      <Button label="Send message" onPress={() => void sendMessage()} disabled={!draft.trim()} />
+    </>}
+
+    {props.mode === "profile" && <>
+      <Header title="Your Dignified account" subtitle="Rewards, archive retrieval, storage and keepsakes in one place." /><Notice />
+      <View style={s.hero}><Text style={s.heroLabel}>DIGNIFIED COINS</Text><Text style={s.coins}>{coinBalance.toLocaleString("en-NG")}</Text><Text style={s.heroCopy}>Earned from eligible completed sessions. Coins have no cash value and cannot be withdrawn or transferred.</Text></View>
+      <Text style={s.section}>RECENT COIN ACTIVITY</Text>
+      {coinHistory.length ? coinHistory.map(row => <View key={row.id} style={s.rowCard}><View><Text style={s.cardTitle}>{row.note || row.entry_type}</Text><Text style={s.small}>{dateLabel(row.created_at)}</Text></View><Text style={s.price}>{row.amount > 0 ? "+" : ""}{row.amount}</Text></View>) : <Text style={s.copy}>Your coin activity appears after an eligible session.</Text>}
+      <Text style={s.section}>ARCHIVE RETRIEVAL</Text><Text style={s.copy}>Request a search for older photographs. The team checks availability and quotes a price before payment.</Text>
+      <TextInput value={archiveDescription} onChangeText={setArchiveDescription} placeholder="Describe the event, approximate date and photos" multiline style={[s.input,s.multiline]} />
+      <Button label="Request archive search" onPress={() => void requestArchive()} disabled={archiveDescription.trim().length < 10} />
+      {archiveRequests.map(row => <View key={row.id} style={s.rowCard}><View style={s.grow}><Text style={s.cardTitle}>{row.status.replace(/_/g," ")}</Text><Text style={s.small}>{row.description}</Text></View>{row.status === "quoted" && row.quoted_amount_kobo ? <Pressable onPress={() => void purchaseService("archive_retrieval",row.id)}><Text style={s.link}>Pay {money(Number(row.quoted_amount_kobo))}</Text></Pressable> : null}</View>)}
+      <Text style={s.section}>STORAGE PLANS</Text>
+      {plans.length ? plans.map(plan => <View key={plan.id} style={s.card}><Text style={s.cardTitle}>{plan.name}</Text><Text style={s.copy}>{plan.description || "Secure storage for eligible studio photographs."}</Text><Text style={s.price}>{money(Number(plan.price_kobo))} / {plan.billing_interval_days} days</Text><Text style={s.small}>{(Number(plan.storage_limit_bytes)/(1024**3)).toFixed(1)} GB · {plan.retention_days} days retention</Text><Button label="Subscribe securely" onPress={() => void purchaseService("storage_subscription",plan.id)} /></View>) : <Text style={s.copy}>Storage plans appear here when the studio publishes approved prices and terms.</Text>}
+      {subscriptions.map(row => <View key={row.id} style={s.rowCard}><Text style={s.cardTitle}>{row.plan?.name || "Storage plan"} · {row.status}</Text><Text style={s.small}>Until {dateLabel(row.ends_at)}</Text></View>)}
+      <Text style={s.section}>COVER TEMPLATES</Text><Text style={s.copy}>Studio-designed layouts for wedding, birthday and newborn announcements.</Text>
+      <View style={s.grid}>{templates.map(template => <View key={template.id} style={[s.template,{backgroundColor:template.background_color}]}><Text style={{color:template.accent_color,fontSize:9,letterSpacing:1}}>DIGNIFIED MEDIA</Text><Text style={{color:template.accent_color,fontSize:17,fontWeight:"700",marginTop:22}}>{template.title}</Text><Text style={{color:template.accent_color,fontSize:10,marginTop:6}}>{template.subtitle}</Text><Text style={{color:template.accent_color,fontSize:9,marginTop:18}}>{String(template.category).toUpperCase()}</Text></View>)}</View>
+      <Text style={s.small}>These are previews; downloadable design files must be uploaded by the studio.</Text>
+      {!!props.onSettings && <Button label="Account settings & privacy" onPress={props.onSettings} />}
+      {purchase && <View style={s.card}><Text style={s.cardTitle}>Payment verification</Text><Text style={s.copy}>After completing Paystack checkout, return here to verify the transaction.</Text><Button label="Verify payment" onPress={() => void verifyPurchase()} /></View>}
+    </>}
+    {busy && <View style={s.loading}><ActivityIndicator color={C.gold} /></View>}
+    <View style={s.footer}><Text style={s.small}>DIGNIFIED MEDIA · PRIVATE CLIENT EXPERIENCE</Text></View>
+  </ScrollView>;
+}
+
+const s = StyleSheet.create({
+ page:{flex:1,backgroundColor:C.canvas},body:{padding:20,paddingBottom:48},header:{marginBottom:18},back:{color:C.gold,fontSize:11,fontWeight:"900",letterSpacing:1.5,marginBottom:14},
+ eyebrow:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.8},heading:{color:C.navy,fontSize:30,lineHeight:36,fontWeight:"700",marginTop:8},
+ sub:{color:C.muted,fontSize:13,lineHeight:20,marginTop:7},section:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5,marginTop:23,marginBottom:10},
+ card:{backgroundColor:C.white,borderRadius:15,borderWidth:1,borderColor:C.border,padding:16,marginBottom:11},selected:{borderColor:C.gold,borderWidth:2},
+ cardTitle:{color:C.navy,fontSize:14,fontWeight:"800"},copy:{color:C.muted,fontSize:12,lineHeight:18,marginTop:7},small:{color:C.muted,fontSize:10,lineHeight:15,marginTop:7},
+ price:{color:C.navy,fontSize:13,fontWeight:"900"},row:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
+ input:{borderWidth:1,borderColor:C.border,backgroundColor:C.white,borderRadius:10,color:C.navy,paddingHorizontal:13,paddingVertical:12,marginTop:9,fontSize:13},
+ multiline:{minHeight:84,textAlignVertical:"top"},button:{backgroundColor:C.gold,borderRadius:10,padding:14,alignItems:"center",marginTop:13},buttonText:{color:C.navy,fontWeight:"900",fontSize:12},
+ disabled:{opacity:0.5},notice:{color:C.navy,backgroundColor:"#F1EADB",padding:12,borderRadius:10,fontSize:12,lineHeight:18,marginVertical:8},
+ timeline:{borderLeftWidth:1,borderLeftColor:C.border,marginLeft:5,marginTop:13,paddingLeft:14},timelineRow:{flexDirection:"row",alignItems:"center",minHeight:24},
+ dot:{width:8,height:8,borderRadius:4,backgroundColor:C.border,marginLeft:-19,marginRight:10},dotActive:{backgroundColor:C.gold},
+ link:{color:C.navy,fontSize:11,fontWeight:"900",marginTop:10},checkRow:{flexDirection:"row",alignItems:"center",gap:10,paddingVertical:5},check:{color:C.gold,fontSize:17,fontWeight:"900"},
+ grid:{flexDirection:"row",flexWrap:"wrap",gap:10,marginTop:12},photoCard:{width:"47%",backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:11,padding:7},
+ photo:{width:"100%",height:150,borderRadius:7,backgroundColor:C.ash},photoBlank:{alignItems:"center",justifyContent:"center"},
+ photoAction:{color:C.navy,fontSize:10,fontWeight:"800",paddingTop:8},quick:{borderTopWidth:1,borderTopColor:C.border,paddingVertical:7},
+ messages:{gap:8,marginVertical:16},bubble:{padding:12,maxWidth:"85%",borderRadius:13},own:{alignSelf:"flex-end",backgroundColor:C.navy},staff:{alignSelf:"flex-start",backgroundColor:C.white,borderWidth:1,borderColor:C.border},
+ messageText:{color:C.navy,fontSize:12,lineHeight:18},ownText:{color:C.white,fontSize:12,lineHeight:18},messageTime:{color:C.muted,fontSize:9,marginTop:5},
+ hero:{backgroundColor:C.navy,padding:22,borderRadius:17,marginTop:5},heroLabel:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5},coins:{color:C.white,fontSize:39,fontWeight:"800",marginTop:7},
+ heroCopy:{color:"#D9DFE8",fontSize:11,lineHeight:17,marginTop:5},rowCard:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:12,padding:13,marginBottom:8,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
+ grow:{flex:1},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
+ center:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:C.canvas,padding:24},loading:{paddingVertical:14,alignItems:"center"}
+});

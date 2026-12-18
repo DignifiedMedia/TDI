@@ -1,0 +1,166 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+
+type Booking = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; client_id: string; category?: { name: string } | null };
+type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
+type PrintOrder = { id: string; status: string; total_kobo: number; delivery_method: string; created_at: string; customer_note: string | null };
+type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
+const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
+const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
+const printStatuses = ["submitted", "quoted", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
+
+export default function OperationsPage() {
+  const supabase = useMemo<SupabaseClient | null>(() => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+    return url && key ? createClient(url, key) : null;
+  }, []);
+  const [user, setUser] = useState<User | null>(null);
+  const [authorised, setAuthorised] = useState(false);
+  const [checked, setChecked] = useState(false);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [archives, setArchives] = useState<Archive[]>([]);
+  const [orders, setOrders] = useState<PrintOrder[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [productName, setProductName] = useState("");
+  const [productPrice, setProductPrice] = useState("");
+  const [productMax, setProductMax] = useState("10");
+  const [productDays, setProductDays] = useState("14");
+  const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    if (!supabase || !user) return;
+    setChecked(false);
+    const { data: membership, error: membershipError } = await supabase.from("staff_memberships")
+      .select("id,role").eq("user_id", user.id).eq("brand", "studio")
+      .in("role", ["owner", "manager", "photographer", "editor", "support_agent"]).limit(1).maybeSingle();
+    if (membershipError || !membership) {
+      setAuthorised(false); setChecked(true);
+      setNotice("This account is not authorised for Dignified Media operations.");
+      return;
+    }
+    setAuthorised(true);
+    const [b, a, o, p] = await Promise.all([
+      supabase.from("bookings").select("id,starts_at,status,total_kobo,deposit_due_kobo,notes,client_id,category:session_categories(name)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
+      supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
+      supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note").order("created_at", { ascending: false }).limit(100),
+      supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name")
+    ]);
+    if (b.error) setNotice(b.error.message); else setBookings((b.data || []) as unknown as Booking[]);
+    if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
+    if (o.error) setNotice(o.error.message); else setOrders((o.data || []) as PrintOrder[]);
+    if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);
+    setChecked(true);
+  }, [supabase, user]);
+
+  useEffect(() => {
+    if (!supabase) { setChecked(true); return; }
+    void supabase.auth.getSession().then(({ data }) => setUser(data.session?.user || null));
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => setUser(session?.user || null));
+    return () => data.subscription.unsubscribe();
+  }, [supabase]);
+  useEffect(() => { if (user) void load(); else setChecked(true); }, [user, load]);
+
+  const signIn = async () => {
+    if (!supabase) return;
+    setBusy(true);
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    setBusy(false);
+    if (error) setNotice(error.message); else setUser(data.user);
+  };
+  const updateBooking = async (id: string, status: string) => {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.from("bookings").update({ status }).eq("id", id).eq("brand", "studio");
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice("Booking status updated."); await load(); }
+  };
+  const quoteArchive = async (id: string) => {
+    if (!supabase) return;
+    const answer = window.prompt("Quote amount in NGN");
+    if (!answer) return;
+    const amount = Math.round(Number(answer) * 100);
+    if (!Number.isSafeInteger(amount) || amount <= 0) { setNotice("Enter a valid positive NGN amount."); return; }
+    setBusy(true);
+    const { error } = await supabase.from("archive_retrieval_requests").update({ status: "quoted", quoted_amount_kobo: amount }).eq("id", id).eq("status", "pending_review");
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice("Archive quote saved."); await load(); }
+  };
+  const createProduct = async () => {
+    if (!supabase || !productName.trim()) return;
+    const price = Math.round(Number(productPrice) * 100);
+    const max = Number(productMax);
+    const days = Number(productDays);
+    if (!Number.isSafeInteger(price) || price <= 0 || !Number.isInteger(max) || max < 1 || max > 100 || !Number.isInteger(days) || days < 1 || days > 180) {
+      setNotice("Check the product price, photo limit and fulfilment days."); return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_print_products").insert({
+      name: productName.trim(), price_kobo: price, max_photos: max, fulfillment_days: days, is_active: false
+    });
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else { setProductName(""); setProductPrice(""); setNotice("Product saved as inactive. Review its price and terms before activating."); await load(); }
+  };
+  const toggleProduct = async (product: Product) => {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.from("studio_print_products").update({ is_active: !product.is_active, updated_at: new Date().toISOString() }).eq("id", product.id);
+    setBusy(false);
+    if (error) setNotice(error.message); else await load();
+  };
+  const updatePrintStatus = async (id: string, status: string) => {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.from("studio_print_orders").update({ status, updated_at: new Date().toISOString() }).eq("id", id);
+    setBusy(false);
+    if (error) setNotice(error.message); else await load();
+  };
+
+  if (!supabase) return <main style={shell}><h1>Studio operations</h1><p>Configure the admin Supabase URL and public key.</p></main>;
+  if (!user) return <main style={shell}><section style={card}><h1>Studio operations</h1><p>Sign in with an authorised Dignified Media staff account.</p><input style={field} value={email} onChange={event => setEmail(event.target.value)} placeholder="Staff email" /><input style={field} value={password} onChange={event => setPassword(event.target.value)} placeholder="Password" type="password" /><button style={button} onClick={() => void signIn()} disabled={busy}>Sign in</button>{!!notice && <p>{notice}</p>}</section></main>;
+  if (!checked) return <main style={shell}><section style={card}>Checking staff access and loading studio operations…</section></main>;
+  if (!authorised) return <main style={shell}><section style={card}><h1>Access restricted</h1><p>{notice || "Your account does not have Dignified Media staff permissions."}</p></section></main>;
+
+  return <main style={shell}>
+    <aside style={side}><a href="/" style={{ color: "#D7B66D", letterSpacing: 3, fontWeight: 900, textDecoration: "none" }}>DIGNIFIED</a><p style={{ color: "#B8C0CE", fontSize: 11 }}>STAFF WORKSPACE</p><a href="/" style={nav}>Overview</a><a href="/operations" style={navActive}>Studio operations</a><a href="/feed" style={nav}>Feed & publishing</a><a href="/settings" style={nav}>Settings</a></aside>
+    <section style={main}><p style={{ color: "#92743C", letterSpacing: 2, fontSize: 11 }}>DIGNIFIED MEDIA · OPERATIONS</p><h1 style={{ fontFamily: "Georgia,serif", fontWeight: 400, color: "#101D35" }}>Client studio workflow</h1>
+      {!!notice && <p style={noticeStyle}>{notice}</p>}
+      <section style={card}><h2>Booking requests & shoot journey</h2>{bookings.length ? bookings.map(item => <article key={item.id} style={row}>
+        <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}</div>
+        <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
+      </article>) : <p>No studio booking requests found.</p>}</section>
+      <section style={card}><h2>Archive retrieval queue</h2>{archives.length ? archives.map(item => <article key={item.id} style={row}>
+        <div style={{ flex: 1 }}><b>{item.status}</b><p style={muted}>{item.description}</p>{item.quoted_amount_kobo ? <small>Quote: {money(item.quoted_amount_kobo)}</small> : null}</div>
+        {item.status === "pending_review" ? <button style={button} onClick={() => void quoteArchive(item.id)} disabled={busy}>Add quote</button> : null}
+      </article>) : <p>No archive requests.</p>}</section>
+      <section style={card}><h2>Print orders</h2>{orders.length ? orders.map(item => <article key={item.id} style={row}>
+        <div style={{ flex: 1 }}><b>{money(item.total_kobo)} · {item.status}</b><p style={muted}>{item.delivery_method} · {new Date(item.created_at).toLocaleDateString("en-NG")}</p><small>{item.customer_note || ""}</small></div>
+        <select style={field} value={item.status} onChange={event => void updatePrintStatus(item.id,event.target.value)} disabled={busy}>{printStatuses.map(status => <option key={status} value={status}>{status.replace(/_/g," ")}</option>)}</select>
+      </article>) : <p>No print orders yet.</p>}</section>
+      <section style={card}><h2>Print product catalogue</h2><p style={muted}>New products are saved inactive. Activate only after the studio confirms the real price and fulfilment terms.</p>
+        <div style={formRow}><input style={field} value={productName} onChange={event => setProductName(event.target.value)} placeholder="Product name" /><input style={field} value={productPrice} onChange={event => setProductPrice(event.target.value)} placeholder="Price (NGN)" type="number" /><input style={field} value={productMax} onChange={event => setProductMax(event.target.value)} placeholder="Max photos" type="number" /><input style={field} value={productDays} onChange={event => setProductDays(event.target.value)} placeholder="Fulfilment days" type="number" /></div>
+        <button style={button} onClick={() => void createProduct()} disabled={busy}>Save inactive product</button>
+        {products.map(product => <article key={product.id} style={row}><div style={{ flex: 1 }}><b>{product.name} · {money(product.price_kobo)}</b><p style={muted}>{product.max_photos} photos · {product.fulfillment_days} days · {product.is_active ? "Active" : "Inactive"}</p></div><button style={button} onClick={() => void toggleProduct(product)} disabled={busy}>{product.is_active ? "Deactivate" : "Activate"}</button></article>)}
+      </section>
+    </section>
+  </main>;
+}
+
+const shell: React.CSSProperties = { minHeight: "100vh", background: "#F5F6F8", color: "#101D35", fontFamily: "Inter,system-ui", display: "grid", gridTemplateColumns: "220px 1fr" };
+const side: React.CSSProperties = { background: "#101D35", padding: 26, display: "flex", flexDirection: "column", gap: 16 };
+const main: React.CSSProperties = { padding: "36px 5vw", maxWidth: 1400, width: "100%", boxSizing: "border-box" };
+const card: React.CSSProperties = { background: "#fff", border: "1px solid #E2E5EA", borderRadius: 14, padding: 20, margin: "18px 0" };
+const row: React.CSSProperties = { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, borderTop: "1px solid #E2E5EA", padding: "14px 0" };
+const field: React.CSSProperties = { border: "1px solid #DDE1E7", borderRadius: 8, padding: 10, minWidth: 0, font: "inherit", background: "#fff", color: "#101D35" };
+const button: React.CSSProperties = { border: 0, borderRadius: 8, background: "#D7B66D", color: "#101D35", padding: "10px 14px", fontWeight: 800, cursor: "pointer" };
+const nav: React.CSSProperties = { color: "#E7EAF0", textDecoration: "none", fontSize: 13 };
+const navActive: React.CSSProperties = { color: "#D7B66D", textDecoration: "none", fontSize: 13, fontWeight: 800 };
+const muted: React.CSSProperties = { color: "#747B89", fontSize: 12, lineHeight: 1.6 };
+const noticeStyle: React.CSSProperties = { background: "#F1EADB", padding: 12, borderRadius: 8, color: "#7D632E" };
+const formRow: React.CSSProperties = { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8 };
