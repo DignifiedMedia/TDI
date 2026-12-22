@@ -378,7 +378,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       </View>}
       <Text style={s.small}>Selected time: {shootTime} · West Africa Time</Text>
       <TextInput value={bookingNotes} onChangeText={setBookingNotes} placeholder="Tell us about your shoot (optional)" multiline style={[s.input, s.multiline]} />
-      <Button label="Send booking request" onPress={() => void requestBooking()} disabled={!categoryId || !shootDate || !shootTime} />
+      <Button label="Send booking request" onPress={() => void requestBooking()} disabled={!categoryId || !shootDate || !selectedSlotStart} />
       <Text style={s.section}>MY SHOOT JOURNEY</Text>
       {bookings.length ? bookings.map(booking => <View key={booking.id} style={s.card}>
         <Text style={s.cardTitle}>{booking.category?.name || "Studio session"}</Text><Text style={s.copy}>{dateLabel(booking.starts_at)} · {statusText[booking.status] || booking.status}</Text>
