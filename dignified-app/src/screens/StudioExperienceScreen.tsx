@@ -7,7 +7,7 @@ import { useAuth } from "../auth/AuthProvider";
 type Mode = "booking" | "gallery" | "chat" | "profile";
 type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
 type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; category?: { name: string } | null };
-type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };
+type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };\ntype BookingReceipt = { id: string; booking_id: string; amount_kobo: number; provider_reference: string | null; verified_at: string | null };
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
@@ -57,18 +57,18 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [handoff, setHandoff] = useState(false);
   const [purchase, setPurchase] = useState<{ order_id: string; reference: string } | null>(null);
   const [bookingPayment, setBookingPayment] = useState<{ booking_id: string; payment_id: string; reference: string } | null>(null);
-  const [paidBookingIds, setPaidBookingIds] = useState<string[]>([]);
+  const [paidBookingIds, setPaidBookingIds] = useState<string[]>([]);\n  const [bookingReceipts, setBookingReceipts] = useState<BookingReceipt[]>([]);
 
   const loadBookings = useCallback(async () => {
     if (!supabase || !user) return;
     const [cats, rows, payments, changes] = await Promise.all([
       supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
       supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
-      supabase.from("payments").select("booking_id,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success"),
+      supabase.from("payments").select("id,booking_id,amount_kobo,provider_reference,verified_at,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success"),
       supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,status,staff_note").eq("client_id", user.id).order("created_at", { ascending: false }).limit(50)
     ]);
     if (cats.error) setNotice(cats.error.message); else setCategories((cats.data || []) as Category[]);
-    if (!payments.error) setPaidBookingIds((payments.data || []).map((row: any) => row.booking_id).filter(Boolean));
+    if (!payments.error) {\n      setPaidBookingIds((payments.data || []).map((row: any) => row.booking_id).filter(Boolean));\n      setBookingReceipts((payments.data || []).filter((row: any) => row.booking_id).map((row: any) => ({ id: row.id, booking_id: row.booking_id, amount_kobo: Number(row.amount_kobo), provider_reference: row.provider_reference, verified_at: row.verified_at })));\n    }
     if (!changes.error) setBookingChanges((changes.data || []) as BookingChange[]);
     if (rows.error) setNotice(rows.error.message);
     else {
@@ -364,7 +364,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         {booking.status === "confirmed" && Number(booking.deposit_due_kobo) > 0 && !paidBookingIds.includes(booking.id)
           ? <Button label={bookingPayment?.booking_id === booking.id ? "Verify deposit payment" : "Pay deposit " + money(Number(booking.deposit_due_kobo))}
               onPress={() => bookingPayment?.booking_id === booking.id ? void verifyBookingDeposit() : void payBookingDeposit(booking)} />
-          : paidBookingIds.includes(booking.id) ? <Text style={s.link}>✓ Deposit payment received</Text> : null}
+          : paidBookingIds.includes(booking.id) ? <View style={s.receipt}><Text style={s.receiptTitle}>✓ DEPOSIT RECEIPT</Text>{bookingReceipts.filter(receipt => receipt.booking_id === booking.id).map(receipt => <View key={receipt.id}><Text style={s.small}>Amount received: {money(receipt.amount_kobo)}</Text><Text style={s.small}>Reference: {receipt.provider_reference || receipt.id}</Text><Text style={s.small}>Verified: {receipt.verified_at ? dateLabel(receipt.verified_at) : "Payment verified"}</Text></View>)}</View> : null}
         {["requested","confirmed"].includes(booking.status) && <Pressable onPress={() => { setPrepBookingId(booking.id); void loadPreparation(booking.id); }}><Text style={s.link}>Prepare for this shoot →</Text></Pressable>}
         {(() => {
           const pending = bookingChanges.find(change => change.booking_id === booking.id && change.status === "pending");
@@ -462,6 +462,6 @@ const s = StyleSheet.create({
  messageText:{color:C.navy,fontSize:12,lineHeight:18},ownText:{color:C.white,fontSize:12,lineHeight:18},messageTime:{color:C.muted,fontSize:9,marginTop:5},
  hero:{backgroundColor:C.navy,padding:22,borderRadius:17,marginTop:5},heroLabel:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5},coins:{color:C.white,fontSize:39,fontWeight:"800",marginTop:7},
  heroCopy:{color:"#D9DFE8",fontSize:11,lineHeight:17,marginTop:5},rowCard:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:12,padding:13,marginBottom:8,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
- grow:{flex:1},changeNotice:{backgroundColor:"#F1EADB",padding:9,borderRadius:8,marginTop:9},changeActions:{marginTop:8,gap:5},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
+ grow:{flex:1},receipt:{backgroundColor:"#EEF4EF",padding:11,borderRadius:9,marginTop:10},receiptTitle:{color:"#245B38",fontSize:10,fontWeight:"900",letterSpacing:1},changeNotice:{backgroundColor:"#F1EADB",padding:9,borderRadius:8,marginTop:9},changeActions:{marginTop:8,gap:5},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
  center:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:C.canvas,padding:24},loading:{paddingVertical:14,alignItems:"center"}
 });
