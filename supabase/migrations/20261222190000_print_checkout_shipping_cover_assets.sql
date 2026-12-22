@@ -208,7 +208,7 @@ create or replace function public.set_studio_cover_template_active(
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $coverfn$
 declare
   actor uuid := auth.uid();
 begin
@@ -221,7 +221,7 @@ begin
   update public.cover_templates set is_active = p_is_active where id = p_template_id;
   return found;
 end;
-$;
+$coverfn$;
 revoke all on function public.set_studio_cover_template_active(uuid,boolean) from public,anon;
 grant execute on function public.set_studio_cover_template_active(uuid,boolean) to authenticated;
 
