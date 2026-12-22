@@ -408,7 +408,7 @@ begin
     select * into product from public.studio_print_products
     where id = (item->>'product_id')::uuid and is_active = true;
     if not found then raise exception 'A selected print product is unavailable'; end if;
-    if jsonb_typeof(item->'photo_ids') <> 'array' then raise exception 'Photo selections are invalid'; end if;
+    if item->'photo_ids' is null or jsonb_typeof(item->'photo_ids') <> 'array' then raise exception 'Photo selections are invalid'; end if;
     photo_count := jsonb_array_length(item->'photo_ids');
     quantity := greatest(1,least(20,coalesce((item->>'quantity')::integer,1)));
     if photo_count < 1 or photo_count > product.max_photos then raise exception 'Selected photo count is outside the product limit'; end if;
