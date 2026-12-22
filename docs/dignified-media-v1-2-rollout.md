@@ -12,7 +12,11 @@
 - A staff operations route for booking status, archive quotes, print orders and print catalogue management.
 - An additive Supabase migration and a rollout checklist.
 
-- Manager-configurable weekly studio hours and capacity drive live customer slot lookup; booking submission and approved rescheduling revalidate hours, blackout windows and capacity on the server. No opening hours are assumed until managers configure them.\n- Successful Paystack booking deposits appear as an in-app receipt with amount, provider reference and verification time.\n- Customer-requested booking cancellations and reschedules are recorded as pending change requests; the original booking remains unchanged until an authorised studio manager approves. Approval updates the booking in one database transaction.\n\n## Deployment and verification gates
+- Manager-configurable weekly studio hours and capacity drive live customer slot lookup; booking submission and approved rescheduling revalidate hours, blackout windows and capacity on the server. No opening hours are assumed until managers configure them.
+- Successful Paystack booking deposits appear as an in-app receipt with amount, provider reference and verification time.
+- Customer-requested booking cancellations and reschedules are recorded as pending change requests; the original booking remains unchanged until an authorised studio manager approves. Approval updates the booking in one database transaction.
+
+## Deployment and verification gates
 
 1. Apply migrations 20261217080000_dignified_experience.sql, 20261222100000_booking_change_requests.sql and 20261222110000_studio_availability.sql to staging only, then validate SQL and RLS with customer and staff test accounts.
 2. Deploy the gallery-sharing Edge Function with the existing Supabase server secrets.
