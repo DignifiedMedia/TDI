@@ -25,7 +25,7 @@ export default function OperationsPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);\n  const [availabilityRules, setAvailabilityRules] = useState<AvailabilityRule[]>([]);\n  const [weekday, setWeekday] = useState("1");\n  const [opensAt, setOpensAt] = useState("09:00");\n  const [closesAt, setClosesAt] = useState("17:00");\n  const [slotInterval, setSlotInterval] = useState("30");\n  const [capacity, setCapacity] = useState("1");
+  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);\n  const [availabilityRules, setAvailabilityRules] = useState<AvailabilityRule[]>([]);\n  const [weekday, setWeekday] = useState("1");\n  const [opensAt, setOpensAt] = useState("");\n  const [closesAt, setClosesAt] = useState("");\n  const [slotInterval, setSlotInterval] = useState("30");\n  const [capacity, setCapacity] = useState("1");
   const [archives, setArchives] = useState<Archive[]>([]);
   const [orders, setOrders] = useState<PrintOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
