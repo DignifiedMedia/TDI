@@ -9,9 +9,10 @@ type StudioAddOn = { id: string; name: string; description: string | null; price
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
 type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
 type CorrectionRequest = { id: string; photo_id: string; client_id: string; request_type: string; instructions: string; status: string; created_at: string };
-type PrintOrder = { id: string; status: string; total_kobo: number; delivery_method: string; created_at: string; customer_note: string | null; tracking_reference?: string | null; fulfillment_note?: string | null; fulfilled_at?: string | null };
+type PrintOrder = { id: string; status: string; total_kobo: number; payment_status: string; delivery_method: string; delivery_address?: string | null; created_at: string; customer_note: string | null; tracking_reference?: string | null; fulfillment_note?: string | null; fulfilled_at?: string | null; shipping_carrier?: string | null; tracking_url?: string | null; estimated_delivery_at?: string | null; dispatched_at?: string | null };
 type Photographer = { user_id: string; role: string };
 type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
+type CoverTemplate = { id: string; template_key: string; category: string; title: string; subtitle: string; background_color: string; accent_color: string; is_active: boolean; asset_path: string | null; asset_file_name: string | null; asset_mime_type: string | null; asset_size_bytes: number | null };
 type AvailabilityRule = { weekday: number; opens_at: string; closes_at: string; slot_interval_minutes: number; capacity: number; is_active: boolean };
 type EventGallery = { id: string; booking_id: string; title: string; upload_closes_at: string; uploads_enabled: boolean; max_uploads: number; created_at: string };
 type GuestUpload = { id: string; event_id: string; event_title: string; guest_name: string; content_type: string; file_size_bytes: number; status: string; staff_note: string | null; created_at: string; preview_url: string | null };
@@ -63,6 +64,7 @@ export default function OperationsPage() {
   const [archives, setArchives] = useState<Archive[]>([]);
   const [orders, setOrders] = useState<PrintOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
+  const [coverTemplates, setCoverTemplates] = useState<CoverTemplate[]>([]);
   const [productName, setProductName] = useState("");
   const [productPrice, setProductPrice] = useState("");
   const [productMax, setProductMax] = useState("10");
@@ -109,7 +111,7 @@ export default function OperationsPage() {
       supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").gte("starts_at", nowIso).order("starts_at", { ascending: true }).limit(300),
       supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").lt("starts_at", nowIso).order("starts_at", { ascending: false }).limit(50),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
-      supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note,tracking_reference,fulfillment_note,fulfilled_at").order("created_at", { ascending: false }).limit(100),
+      supabase.from("studio_print_orders").select("id,status,total_kobo,payment_status,delivery_method,delivery_address,created_at,customer_note,tracking_reference,fulfillment_note,fulfilled_at,shipping_carrier,tracking_url,estimated_delivery_at,dispatched_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
       supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100),
       supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday"),
@@ -120,6 +122,11 @@ export default function OperationsPage() {
     if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
     if (o.error) setNotice(o.error.message); else setOrders((o.data || []) as PrintOrder[]);
     if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);
+    const coverResult = await supabase.from("cover_templates")
+      .select("id,template_key,category,title,subtitle,background_color,accent_color,is_active,asset_path,asset_file_name,asset_mime_type,asset_size_bytes")
+      .order("category");
+    if (coverResult.error) setNotice(coverResult.error.message);
+    else setCoverTemplates((coverResult.data || []) as CoverTemplate[]);
     const photographerResult = await supabase.from("staff_memberships").select("user_id,role").eq("brand","studio").in("role",["photographer","owner","manager"]).order("role");
     if (photographerResult.error) setNotice(photographerResult.error.message); else setPhotographers(Array.from(new Map(((photographerResult.data || []) as Photographer[]).map(person=>[person.user_id,person])).values()));
     if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
@@ -385,14 +392,100 @@ export default function OperationsPage() {
   };
   const updatePrintFulfilment = async (order: PrintOrder) => {
     if (!supabase || !["owner","manager","support_agent"].includes(staffRole)) return;
-    const tracking = window.prompt("Tracking reference (leave blank if not dispatched)", order.tracking_reference || "");
+    const carrier = window.prompt("Courier or collection provider", order.shipping_carrier || "");
+    if (carrier === null) return;
+    const tracking = window.prompt("Tracking reference", order.tracking_reference || "");
     if (tracking === null) return;
-    const note = window.prompt("Fulfilment note for staff", order.fulfillment_note || "");
+    const trackingUrlInput = window.prompt("Courier tracking URL (https://…)", order.tracking_url || "");
+    if (trackingUrlInput === null) return;
+    const trackingUrl = trackingUrlInput.trim();
+    if (trackingUrl) {
+      try {
+        const parsed = new URL(trackingUrl);
+        if (!["http:","https:"].includes(parsed.protocol)) throw new Error("invalid protocol");
+      } catch {
+        setNotice("Enter a valid HTTP or HTTPS courier tracking URL.");
+        return;
+      }
+    }
+    const etaInput = window.prompt("Estimated delivery date (YYYY-MM-DD, optional)", order.estimated_delivery_at?.slice(0,10) || "");
+    if (etaInput === null) return;
+    const eta = etaInput.trim();
+    if (eta && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(eta) || Number.isNaN(new Date(eta + "T12:00:00").getTime()))) {
+      setNotice("Enter the estimated delivery date in YYYY-MM-DD format.");
+      return;
+    }
+    const note = window.prompt("Fulfilment note for the customer", order.fulfillment_note || "");
     if (note === null) return;
     setBusy(true);
-    const { error } = await supabase.from("studio_print_orders").update({ tracking_reference: tracking.trim() || null, fulfillment_note: note.trim() || null, updated_by: user?.id, updated_at: new Date().toISOString() }).eq("id", order.id);
+    const { error } = await supabase.from("studio_print_orders").update({
+      shipping_carrier: carrier.trim() || null,
+      tracking_reference: tracking.trim() || null,
+      tracking_url: trackingUrl || null,
+      estimated_delivery_at: eta ? new Date(eta + "T12:00:00").toISOString() : null,
+      fulfillment_note: note.trim() || null,
+      updated_by: user?.id,
+      updated_at: new Date().toISOString()
+    }).eq("id", order.id);
     setBusy(false);
-    if (error) setNotice(error.message); else { setNotice("Print fulfilment details saved."); await load(); }
+    if (error) setNotice(error.message); else { setNotice("Courier and fulfilment details saved."); await load(); }
+  };
+
+  const uploadCoverAsset = async (template: CoverTemplate, file?: File) => {
+    if (!supabase || !file || !["owner","manager","editor"].includes(staffRole)) return;
+    const allowedTypes = ["image/jpeg","image/png","image/webp","application/pdf"];
+    if (!allowedTypes.includes(file.type) || file.size < 1 || file.size > 25 * 1024 * 1024) {
+      setNotice("Choose a JPG, PNG, WebP or PDF cover file no larger than 25 MB.");
+      return;
+    }
+    const extension = (file.name.split(".").pop() || "").toLowerCase().replace(/[^a-z0-9]/g,"");
+    if (!extension || !["jpg","jpeg","png","webp","pdf"].includes(extension)) {
+      setNotice("The cover file name must use a supported extension.");
+      return;
+    }
+    const assetPath = template.id + "/" + window.crypto.randomUUID() + "." + extension;
+    const safeName = file.name.replace(/[^a-zA-Z0-9._ -]/g,"").slice(0,120) || ("cover." + extension);
+    setBusy(true); setNotice("");
+    const upload = await supabase.storage.from("studio-cover-assets").upload(assetPath,file,{
+      cacheControl:"3600",contentType:file.type,upsert:false
+    });
+    if (upload.error) {
+      setBusy(false);
+      setNotice(upload.error.message);
+      return;
+    }
+    const { error } = await supabase.from("cover_templates").update({
+      asset_path:assetPath,asset_file_name:safeName,asset_mime_type:file.type,
+      asset_size_bytes:file.size,asset_updated_at:new Date().toISOString()
+    }).eq("id",template.id);
+    if (error) {
+      await supabase.storage.from("studio-cover-assets").remove([assetPath]);
+      setBusy(false);
+      setNotice(error.message);
+      return;
+    }
+    if (template.asset_path) await supabase.storage.from("studio-cover-assets").remove([template.asset_path]);
+    setBusy(false);
+    setNotice("Cover artwork uploaded to private storage and linked to the template.");
+    await load();
+  };
+
+  const downloadCoverAsset = async (template: CoverTemplate) => {
+    if (!supabase || !template.asset_path) return;
+    setBusy(true);
+    const { data, error } = await supabase.storage.from("studio-cover-assets")
+      .createSignedUrl(template.asset_path,300,{download:template.asset_file_name || true});
+    setBusy(false);
+    if (error || !data?.signedUrl) { setNotice(error?.message || "Cover artwork could not be opened."); return; }
+    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+  };
+
+  const toggleCoverTemplate = async (template: CoverTemplate) => {
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
+    setBusy(true);
+    const { error } = await supabase.from("cover_templates").update({is_active:!template.is_active}).eq("id",template.id);
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice("Cover template visibility updated."); await load(); }
   };
 
   const updatePrintStatus = async (id: string, status: string) => {
@@ -808,18 +901,44 @@ export default function OperationsPage() {
         <div style={{ flex: 1 }}><b>{item.status}</b><p style={muted}>{item.description}</p>{item.quoted_amount_kobo ? <small>Quote: {money(item.quoted_amount_kobo)}</small> : null}</div>
         {item.status === "pending_review" ? <button style={button} onClick={() => void quoteArchive(item.id)} disabled={busy}>Add quote</button> : null}
       </article>) : <p>No archive requests.</p>}</section>
-      <section style={card}><h2>Print orders</h2>{orders.length ? orders.map(item => <article key={item.id} style={row}>
-        <div style={{ flex: 1 }}><b>{money(item.total_kobo)} · {item.status}</b><p style={muted}>{item.delivery_method} · {new Date(item.created_at).toLocaleDateString("en-NG")}</p><small>{item.customer_note || ""}</small>
-          <p style={muted}>Tracking: {item.tracking_reference || "Not supplied"} · {item.fulfilled_at ? "Delivered " + new Date(item.fulfilled_at).toLocaleDateString("en-NG") : "Not delivered"}</p>
-          {item.fulfillment_note ? <p style={muted}>{item.fulfillment_note}</p> : null}
-          <button style={button} onClick={() => void updatePrintFulfilment(item)} disabled={busy}>Update fulfilment</button>
-        </div>
-        <select style={field} value={item.status} onChange={event => void updatePrintStatus(item.id,event.target.value)} disabled={busy}>{printStatuses.map(status => <option key={status} value={status}>{status.replace(/_/g," ")}</option>)}</select>
-      </article>) : <p>No print orders yet.</p>}</section>
+      <section style={card}><h2>Print orders</h2>
+        <p style={muted}>Only Paystack-verified orders can be moved into production, ready for collection, dispatched or delivered. Courier details are entered by authorised staff.</p>
+        {orders.length ? orders.map(item => <article key={item.id} style={{ ...row, alignItems:"flex-start" }}>
+          <div style={{ flex: 1 }}>
+            <b>{money(item.total_kobo)} · {item.status.replace(/_/g," ")}</b>
+            <p style={muted}>Payment: {item.payment_status} · {item.delivery_method} · {new Date(item.created_at).toLocaleDateString("en-NG")}</p>
+            {item.delivery_address ? <p style={muted}>Delivery address: {item.delivery_address}</p> : null}
+            <small>{item.customer_note || ""}</small>
+            {item.shipping_carrier ? <p style={muted}>Courier: {item.shipping_carrier}</p> : null}
+            <p style={muted}>Tracking: {item.tracking_reference || "Not supplied"} · {item.fulfilled_at ? "Delivered " + new Date(item.fulfilled_at).toLocaleDateString("en-NG") : "Not delivered"}</p>
+            {item.tracking_url ? <p><a href={item.tracking_url} target="_blank" rel="noreferrer">Open courier tracking</a></p> : null}
+            {item.estimated_delivery_at ? <p style={muted}>Estimated delivery: {new Date(item.estimated_delivery_at).toLocaleDateString("en-NG")}</p> : null}
+            {item.fulfillment_note ? <p style={muted}>{item.fulfillment_note}</p> : null}
+            <button style={button} onClick={() => void updatePrintFulfilment(item)} disabled={busy}>Update courier & fulfilment</button>
+          </div>
+          <select style={field} value={item.status} onChange={event => void updatePrintStatus(item.id,event.target.value)} disabled={busy}>
+            {printStatuses.map(status => <option key={status} value={status} disabled={["in_production","ready_for_collection","dispatched","delivered"].includes(status) && item.payment_status !== "paid"}>{status.replace(/_/g," ")}</option>)}
+          </select>
+        </article>) : <p>No print orders yet.</p>}
+      </section>
       <section style={card}><h2>Print product catalogue</h2><p style={muted}>New products are saved inactive. Activate only after the studio confirms the real price and fulfilment terms.</p>
         <div style={formRow}><input style={field} value={productName} onChange={event => setProductName(event.target.value)} placeholder="Product name" /><input style={field} value={productPrice} onChange={event => setProductPrice(event.target.value)} placeholder="Price (NGN)" type="number" /><input style={field} value={productMax} onChange={event => setProductMax(event.target.value)} placeholder="Max photos" type="number" /><input style={field} value={productDays} onChange={event => setProductDays(event.target.value)} placeholder="Fulfilment days" type="number" /></div>
         <button style={button} onClick={() => void createProduct()} disabled={busy}>Save inactive product</button>
         {products.map(product => <article key={product.id} style={row}><div style={{ flex: 1 }}><b>{product.name} · {money(product.price_kobo)}</b><p style={muted}>{product.max_photos} photos · {product.fulfillment_days} days · {product.is_active ? "Active" : "Inactive"}</p></div><button style={button} onClick={() => void toggleProduct(product)} disabled={busy}>{product.is_active ? "Deactivate" : "Activate"}</button></article>)}
+      </section>
+      <section style={card}><h2>Downloadable cover artwork</h2>
+        <p style={muted}>Upload approved studio artwork for the existing cover previews. Files are stored in a private bucket; customers receive short-lived download links only while a template is active. JPG, PNG, WebP and PDF files up to 25 MB are accepted.</p>
+        {coverTemplates.map(template => <article key={template.id} style={row}>
+          <div style={{ flex:1 }}>
+            <b>{template.title} · {template.category}</b>
+            <p style={muted}>{template.asset_file_name ? template.asset_file_name + " · " + Math.round(Number(template.asset_size_bytes || 0) / 1024) + " KB" : "No artwork file uploaded"} · {template.is_active ? "Visible to customers" : "Hidden from customers"}</p>
+            {template.asset_path ? <button style={{...button,background:"#E9EBEF",color:"#101D35"}} onClick={() => void downloadCoverAsset(template)} disabled={busy}>Download current file</button> : null}
+          </div>
+          {["owner","manager","editor"].includes(staffRole) ? <label style={{...button,display:"inline-flex",alignItems:"center",gap:8,cursor:"pointer"}}>
+            Upload / replace<input type="file" accept=".jpg,.jpeg,.png,.webp,.pdf,image/jpeg,image/png,image/webp,application/pdf" style={{display:"none"}} disabled={busy} onChange={event => { const file = event.currentTarget.files?.[0]; void uploadCoverAsset(template,file); event.currentTarget.value = ""; }} />
+          </label> : <small style={muted}>Editor access required</small>}
+          {["owner","manager"].includes(staffRole) ? <button style={button} onClick={() => void toggleCoverTemplate(template)} disabled={busy}>{template.is_active ? "Hide template" : "Publish template"}</button> : null}
+        </article>)}
       </section>
     </section>
   </main>;
