@@ -12,15 +12,15 @@
 - A staff operations route for booking status, archive quotes, print orders and print catalogue management.
 - An additive Supabase migration and a rollout checklist.
 
-## Deployment and verification gates
+- Customer-requested booking cancellations and reschedules are recorded as pending change requests; the original booking remains unchanged until an authorised studio manager approves. Approval updates the booking in one database transaction.\n\n## Deployment and verification gates
 
-1. Apply migration 20261217080000_dignified_experience.sql to staging only, then validate SQL and RLS with customer and staff test accounts.
+1. Apply migrations 20261217080000_dignified_experience.sql and 20261222100000_booking_change_requests.sql to staging only, then validate SQL and RLS with customer and staff test accounts.
 2. Deploy the gallery-sharing Edge Function with the existing Supabase server secrets.
 3. Verify the studio-galleries bucket exists and preview_path files have been uploaded.
 4. Configure print products and real prices. New products are inactive by default.
 5. Configure actual active storage plan prices and terms before customers can purchase a plan.
 6. Verify Paystack booking-deposit, archive-retrieval and storage-plan initialization and transaction verification on staging.
-7. Run the Dignified Media TypeScript check, Android bundle/APK workflow and admin build; test booking, gallery, guest link, archive, storage, print request and staff roles.
+7. Run the Dignified Media TypeScript check, Android bundle/APK workflow and admin build; test booking, deposit payment, cancellation/reschedule approval and rejection, gallery, guest link, archive, storage, print request and staff roles.
 
 ## Not activated by this pull request
 
