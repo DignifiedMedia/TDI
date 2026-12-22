@@ -14,7 +14,9 @@
 
 - Manager-configurable weekly studio hours and capacity drive live customer slot lookup; booking submission and approved rescheduling revalidate hours, blackout windows and capacity on the server. No opening hours are assumed until managers configure them.
 - Successful Paystack booking deposits appear as an in-app receipt with amount, provider reference and verification time.
-- Customer-requested booking cancellations and reschedules are recorded as pending change requests; the original booking remains unchanged until an authorised studio manager approves. Approval updates the booking in one database transaction.\n- Delivered-gallery clients can submit per-photo correction requests (retouch, crop, colour, object removal or other) with instructions. The database verifies gallery/photo ownership, and the staff operations workspace provides a status queue.\n- Original-photo downloads remain gated through the existing coin-redownload Edge Function; guest sharing continues to expose preview images only, using short-lived signed URLs.
+- Customer-requested booking cancellations and reschedules are recorded as pending change requests; the original booking remains unchanged until an authorised studio manager approves. Approval updates the booking in one database transaction.
+- Delivered-gallery clients can submit per-photo correction requests (retouch, crop, colour, object removal or other) with instructions. The database verifies gallery/photo ownership, and the staff operations workspace provides a status queue.
+- Original-photo downloads remain gated through the existing coin-redownload Edge Function; guest sharing continues to expose preview images only, using short-lived signed URLs.
 
 ## Deployment and verification gates
 
