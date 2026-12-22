@@ -15,18 +15,18 @@
 - Manager-configurable weekly studio hours and capacity drive live customer slot lookup; booking submission and approved rescheduling revalidate hours, blackout windows and capacity on the server. No opening hours are assumed until managers configure them.
 - Successful Paystack booking deposits appear as an in-app receipt with amount, provider reference and verification time.
 - Customer-requested booking cancellations and reschedules are recorded as pending change requests; the original booking remains unchanged until an authorised studio manager approves. Approval updates the booking in one database transaction.
-- Delivered-gallery clients can submit per-photo correction requests (retouch, crop, colour, object removal or other) with instructions. The database verifies gallery/photo ownership, and the staff operations workspace provides a status queue.
+- Delivered-gallery clients can submit per-photo correction requests (retouch, crop, colour, object removal or other) with instructions. The database verifies gallery/photo ownership, and the staff operations workspace provides a status queue.\n- Studio owners/managers can assign a booking to a studio photographer through a role-checked RPC; assignment records who made the change and when.\n- Print orders now support fulfilment notes, delivery tracking references and a delivered timestamp. Staff can update fulfilment details and clients can track progress from their account profile.
 - Original-photo downloads remain gated through the existing coin-redownload Edge Function; guest sharing continues to expose preview images only, using short-lived signed URLs.
 
 ## Deployment and verification gates
 
-1. Apply migrations 20261217080000_dignified_experience.sql, 20261222100000_booking_change_requests.sql, 20261222110000_studio_availability.sql and 20261222120000_gallery_correction_requests.sql to staging only, then validate SQL and RLS with customer and staff test accounts.
+1. Apply migrations 20261217080000_dignified_experience.sql, 20261222100000_booking_change_requests.sql, 20261222110000_studio_availability.sql and 20261222120000_gallery_correction_requests.sql and 20261222130000_photographer_assignment_print_fulfilment.sql to staging only, then validate SQL and RLS with customer and staff test accounts.
 2. Deploy the gallery-sharing Edge Function with the existing Supabase server secrets.
 3. Verify the studio-galleries bucket exists and preview_path files have been uploaded.
 4. Configure print products and real prices. New products are inactive by default.
 5. Configure actual active storage plan prices and terms before customers can purchase a plan.
 6. Verify Paystack booking-deposit, archive-retrieval and storage-plan initialization and transaction verification on staging.
-7. Run the Dignified Media TypeScript check, Android bundle/APK workflow and admin build; test booking availability configuration and capacity limits, deposit payment receipt, cancellation/reschedule approval and rejection, client photo-correction submission, staff correction status updates, gallery, guest link, archive, storage, print request and staff roles.
+7. Run the Dignified Media TypeScript check, Android bundle/APK workflow and admin build; test booking availability configuration and capacity limits, deposit payment receipt, cancellation/reschedule approval and rejection, client photo-correction submission, staff correction status updates, manager-only photographer assignment, print tracking and delivered status, gallery, guest link, archive, storage, print request and staff roles.
 
 ## Not activated by this pull request
 
