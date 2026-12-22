@@ -7,7 +7,8 @@ import { useAuth } from "../auth/AuthProvider";
 type Mode = "booking" | "gallery" | "chat" | "profile";
 type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
 type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; category?: { name: string } | null };
-type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };\ntype BookingReceipt = { id: string; booking_id: string; amount_kobo: number; provider_reference: string | null; verified_at: string | null };\ntype AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: number };
+type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };
+type BookingReceipt = { id: string; booking_id: string; amount_kobo: number; provider_reference: string | null; verified_at: string | null };\ntype AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: number };
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };\ntype Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
@@ -245,7 +246,11 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     }
   };
 
-  const submitCorrection = async () => {\n    if (!supabase || !activeGallery || !correctionPhotoId) return;\n    if (correctionInstructions.trim().length < 10) { setNotice("Describe the requested correction in at least 10 characters."); return; }\n    setBusy(true); setNotice("");\n    const result = await supabase.rpc("request_gallery_correction", { p_gallery_id: activeGallery.id, p_photo_id: correctionPhotoId, p_request_type: correctionType, p_instructions: correctionInstructions.trim() });\n    setBusy(false);\n    if (result.error) { setNotice(result.error.message); return; }\n    setCorrectionPhotoId(""); setCorrectionInstructions("");\n    setNotice("Your correction request has been sent to the studio.");\n    const refreshed = await supabase.from("gallery_correction_requests").select("id,photo_id,request_type,instructions,status,created_at").eq("gallery_id", activeGallery.id).order("created_at", { ascending: false }).limit(30);\n    if (!refreshed.error) setCorrections((refreshed.data || []) as Correction[]);\n  };\n\n  const unlockOriginal = async (photoId: string) => {
+  const submitCorrection = async () => {\n    if (!supabase || !activeGallery || !correctionPhotoId) return;\n    if (correctionInstructions.trim().length < 10) { setNotice("Describe the requested correction in at least 10 characters."); return; }\n    setBusy(true); setNotice("");
+    const result = await supabase.rpc("request_gallery_correction", { p_gallery_id: activeGallery.id, p_photo_id: correctionPhotoId, p_request_type: correctionType, p_instructions: correctionInstructions.trim() });\n    setBusy(false);
+    if (result.error) { setNotice(result.error.message); return; }
+    setCorrectionPhotoId(""); setCorrectionInstructions("");
+    setNotice("Your correction request has been sent to the studio.");\n    const refreshed = await supabase.from("gallery_correction_requests").select("id,photo_id,request_type,instructions,status,created_at").eq("gallery_id", activeGallery.id).order("created_at", { ascending: false }).limit(30);\n    if (!refreshed.error) setCorrections((refreshed.data || []) as Correction[]);\n  };\n\n  const unlockOriginal = async (photoId: string) => {
     if (!supabase) return;
     setBusy(true); setNotice("");
     const result = await supabase.functions.invoke("coin-redownload", { body: { photo_id: photoId } });
@@ -426,6 +431,16 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
           <View style={s.row}><Pressable onPress={() => void toggleSelection(photo.id,"favorite")}><Text style={s.photoAction}>{favorites.includes(photo.id) ? "♥ Saved" : "♡ Save"}</Text></Pressable><Pressable onPress={() => void toggleSelection(photo.id,"print")}><Text style={s.photoAction}>{printSelection.includes(photo.id) ? "✓ Print" : "＋ Print"}</Text></Pressable></View>
           <Pressable onPress={() => void unlockOriginal(photo.id)}><Text style={s.link}>Unlock original with coins</Text></Pressable>\n          <Pressable onPress={() => { setCorrectionPhotoId(photo.id); setCorrectionInstructions(""); }}><Text style={s.link}>Request a correction</Text></Pressable>
         </View>)}</View>
+        {!!correctionPhotoId && <View style={s.card}>
+          <Text style={s.cardTitle}>Request a photo correction</Text>
+          <Text style={s.copy}>Selected photo: {correctionPhotoId.slice(0, 8)}…</Text>
+          <View style={s.row}>{([{value:"retouch",label:"Retouch"},{value:"crop",label:"Crop"},{value:"colour",label:"Colour"},{value:"remove_object",label:"Remove object"},{value:"other",label:"Other"}] as const).map(option => <Pressable key={option.value} onPress={() => setCorrectionType(option.value)} style={[s.slot, correctionType === option.value && s.slotSelected]}><Text style={s.slotText}>{option.label}</Text></Pressable>)}</View>
+          <TextInput value={correctionInstructions} onChangeText={setCorrectionInstructions} placeholder="Describe the exact changes you would like (10–1200 characters)" multiline style={[s.input,s.multiline]} />
+          <Button label="Submit correction request" onPress={() => void submitCorrection()} disabled={correctionInstructions.trim().length < 10} />
+          <Pressable onPress={() => setCorrectionPhotoId("")}><Text style={s.link}>Cancel</Text></Pressable>
+        </View>}
+        <Text style={s.section}>CORRECTION REQUESTS</Text>
+        {corrections.length ? corrections.map(item => <View key={item.id} style={s.rowCard}><View style={s.grow}><Text style={s.cardTitle}>{item.request_type.replace(/_/g," ")} · {item.status.replace(/_/g," ")}</Text><Text style={s.small}>{item.instructions}</Text><Text style={s.small}>{dateLabel(item.created_at)}</Text></View></View>) : <Text style={s.copy}>Requests you send for this gallery will appear here.</Text>}
         <Button label="Request prints for selected photos" onPress={requestPrint} disabled={!printSelection.length} />
       </>}
     </>}
