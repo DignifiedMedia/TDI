@@ -19,7 +19,7 @@ type Voucher = { id: string; code: string; discount_type: "fixed" | "percent"; d
 type MembershipTier = { id: string; code: string; name: string; min_completed_sessions: number; coin_bonus_percent: number; benefits: string[]; sort_order: number };
 type ReferralAdminRow = { id: string; referrer_user_id: string; referred_user_id: string; status: string; referrer_reward_coins: number; referred_reward_coins: number; created_at: string; qualified_at: string | null };
 type VoucherRedemption = { id: string; voucher_code: string; user_id: string; status: string; discount_kobo: number; created_at: string; reserved_until: string };
-type SupportConversation = { id: string; client_id: string; human_handoff: boolean; created_at: string };
+type SupportConversation = { id: string; client_id: string; human_handoff: boolean; created_at: string; last_message_at: string };
 type SupportMessage = { id: string; sender_id: string | null; sender_kind: "customer" | "staff" | "assistant" | "system"; body: string | null; created_at: string };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
@@ -126,8 +126,8 @@ export default function OperationsPage() {
     if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
     if (extras.error) setNotice(extras.error.message); else setStudioAddOns((extras.data || []) as StudioAddOn[]);
     const supportResult = await supabase.from("conversations")
-      .select("id,client_id,human_handoff,created_at").eq("brand","studio")
-      .order("created_at",{ascending:false}).limit(100);
+      .select("id,client_id,human_handoff,created_at,last_message_at").eq("brand","studio")
+      .order("human_handoff",{ascending:false}).order("last_message_at",{ascending:false}).limit(100);
     if (supportResult.error) setNotice(supportResult.error.message);
     else {
       const rows = (supportResult.data || []) as SupportConversation[];
@@ -564,7 +564,7 @@ export default function OperationsPage() {
               onClick={()=>setActiveSupportConversationId(item.id)}
               style={{display:"block",width:"100%",textAlign:"left",padding:12,marginBottom:7,borderRadius:9,border:activeSupportConversationId===item.id?"2px solid #D7B66D":"1px solid #E2E5EA",background:activeSupportConversationId===item.id?"#FBF7EF":"#fff",color:"#101D35",cursor:"pointer"}}>
               <b>{item.human_handoff?"Needs human support":"Customer conversation"}</b>
-              <p style={muted}>Customer {item.client_id.slice(0,8)} · {new Date(item.created_at).toLocaleString("en-NG")}</p>
+              <p style={muted}>Customer {item.client_id.slice(0,8)} · {new Date(item.last_message_at).toLocaleString("en-NG")}</p>
               <small>{item.id.slice(0,12)}</small>
             </button>) : <p style={muted}>No customer conversations yet.</p>}
           </div>
