@@ -17,7 +17,7 @@ type AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: n
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };
 type Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };
-type PrintOrder = { id: string; status: string; total_kobo: number; payment_status: string; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; shipping_carrier?: string | null; tracking_url?: string | null; estimated_delivery_at?: string | null; dispatched_at?: string | null; created_at: string };
+type PrintOrder = { id: string; status: string; total_kobo: number; payment_status: string; delivery_method?: string; delivery_address?: string | null; delivery_fee_kobo?: number; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; shipping_carrier?: string | null; tracking_url?: string | null; estimated_delivery_at?: string | null; dispatched_at?: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
 type Message = { id: string; sender_id: string | null; sender_kind: "customer" | "staff" | "assistant" | "system"; body: string | null; created_at: string };
 const C = theme.colors;
@@ -57,6 +57,8 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [printSelection, setPrintSelection] = useState<string[]>([]);
   const [printDeliveryMethod, setPrintDeliveryMethod] = useState<"collection" | "delivery">("collection");
   const [printDeliveryAddress, setPrintDeliveryAddress] = useState("");
+  const [printDeliveryEnabled, setPrintDeliveryEnabled] = useState(false);
+  const [printDeliveryFeeKobo, setPrintDeliveryFeeKobo] = useState(0);
   const [corrections, setCorrections] = useState<Correction[]>([]);
   const [correctionPhotoId, setCorrectionPhotoId] = useState("");
   const [correctionType, setCorrectionType] = useState<"retouch" | "crop" | "colour" | "remove_object" | "other">("retouch");
@@ -112,13 +114,22 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const loadGalleries = useCallback(async () => {
     if (!supabase || !user) return;
-    const [rows, products] = await Promise.all([
+    const [rows, products, shipping] = await Promise.all([
       supabase.from("galleries").select("id,title,delivered_at").eq("client_id", user.id).not("delivered_at", "is", null).order("delivered_at", { ascending: false }),
-      supabase.from("studio_print_products").select("id,name,description,price_kobo,max_photos,fulfillment_days").eq("is_active", true).order("name")
+      supabase.from("studio_print_products").select("id,name,description,price_kobo,max_photos,fulfillment_days").eq("is_active", true).order("name"),
+      supabase.from("studio_print_shipping_settings").select("delivery_enabled,delivery_fee_kobo").eq("id",true).maybeSingle()
     ]);
     if (rows.error) setNotice(rows.error.message); else setGalleries((rows.data || []) as Gallery[]);
     if (!products.error) setPrintProducts(products.data || []);
+    if (!shipping.error) {
+      setPrintDeliveryEnabled(Boolean(shipping.data?.delivery_enabled));
+      setPrintDeliveryFeeKobo(Number(shipping.data?.delivery_fee_kobo || 0));
+    }
   }, [supabase, user]);
+
+  useEffect(() => {
+    if (!printDeliveryEnabled) setPrintDeliveryMethod("collection");
+  }, [printDeliveryEnabled]);
 
   const loadProfile = useCallback(async () => {
     if (!supabase || !user) return;
@@ -144,7 +155,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     setCompletedSessionCount(completed.count || 0);
     if (!referrals.error) setReferralRows((referrals.data || []) as ReferralRow[]);
     if (!reservedVoucher.error) setPendingVoucher((reservedVoucher.data || null) as VoucherReservation | null);
-    const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,payment_status,tracking_reference,fulfillment_note,fulfilled_at,shipping_carrier,tracking_url,estimated_delivery_at,dispatched_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
+    const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,payment_status,delivery_method,delivery_address,delivery_fee_kobo,tracking_reference,fulfillment_note,fulfilled_at,shipping_carrier,tracking_url,estimated_delivery_at,dispatched_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
     if (!printResult.error) setPrintOrders((printResult.data || []) as PrintOrder[]);
   }, [supabase, user]);
 
@@ -381,6 +392,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const orderPrints = async (product: any) => {
     if (!supabase || !activeGallery || !printSelection.length) return;
+    if (printDeliveryMethod === "delivery" && !printDeliveryEnabled) { setNotice("Home delivery is not currently available. Choose studio collection."); setPrintDeliveryMethod("collection"); return; }
     if (printDeliveryMethod === "delivery" && printDeliveryAddress.trim().length < 8) {
       setNotice("Enter a complete delivery address (at least 8 characters) or choose studio collection.");
       return;
@@ -439,7 +451,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     const result = await supabase.functions.invoke("customer-purchases", { body: { action: "verify", order_id: purchase.order_id, reference: purchase.reference } });
     setBusy(false);
     if (result.error || result.data?.error) setNotice(result.data?.error || result.error?.message || "Payment verification is not complete.");
-    else { setPurchase(null); setNotice("Payment verified by the server. Your print order is now cleared for production."); await loadProfile(); }
+    else { setPurchase(null); setNotice("Payment verified successfully by the server."); await loadProfile(); }
   };
 
   const sendMessage = async () => {
@@ -655,8 +667,9 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
           <Text style={s.cardTitle}>Print delivery</Text>
           <View style={s.row}>
             <Pressable onPress={() => setPrintDeliveryMethod("collection")} style={[s.slot, printDeliveryMethod === "collection" && s.slotSelected]}><Text style={s.slotText}>Studio collection</Text></Pressable>
-            <Pressable onPress={() => setPrintDeliveryMethod("delivery")} style={[s.slot, printDeliveryMethod === "delivery" && s.slotSelected]}><Text style={s.slotText}>Home delivery</Text></Pressable>
+            {printDeliveryEnabled ? <Pressable onPress={() => setPrintDeliveryMethod("delivery")} style={[s.slot, printDeliveryMethod === "delivery" && s.slotSelected]}><Text style={s.slotText}>Home delivery</Text></Pressable> : null}
           </View>
+          {printDeliveryEnabled ? <Text style={s.small}>Home delivery fee: {printDeliveryFeeKobo > 0 ? money(printDeliveryFeeKobo) : "Free"}</Text> : <Text style={s.small}>Home delivery is currently unavailable. Collect your finished prints from the studio.</Text>}
           {printDeliveryMethod === "delivery" ? <TextInput value={printDeliveryAddress} onChangeText={setPrintDeliveryAddress} placeholder="Full delivery address, including city and area" multiline style={[s.input,s.multiline]} /> : <Text style={s.small}>Collect your finished prints from the studio.</Text>}
         </View>
         <Button label="Continue to secure print checkout" onPress={requestPrint} disabled={!printSelection.length} />
@@ -751,6 +764,8 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       {printOrders.length ? printOrders.map(order => <View key={order.id} style={s.rowCard}>
         <View style={s.grow}><Text style={s.cardTitle}>{money(order.total_kobo)} · {order.status.replace(/_/g," ")}</Text>
           <Text style={s.small}>Payment: {order.payment_status.replace(/_/g," ")} · Placed {dateLabel(order.created_at)}</Text>
+          {order.delivery_method ? <Text style={s.small}>{order.delivery_method === "delivery" ? "Home delivery" : "Studio collection"}{order.delivery_method === "delivery" ? " · " + money(Number(order.delivery_fee_kobo || 0)) : ""}</Text> : null}
+          {order.delivery_address ? <Text style={s.small}>Delivery address: {order.delivery_address}</Text> : null}
           {order.payment_status !== "paid" && order.status !== "cancelled" ? <Pressable onPress={() => void startPrintCheckout(order.id)}><Text style={s.link}>Pay securely with Paystack →</Text></Pressable> : null}
           {order.shipping_carrier ? <Text style={s.small}>Courier: {order.shipping_carrier}</Text> : null}
           {order.tracking_reference ? <Text style={s.small}>Tracking reference: {order.tracking_reference}</Text> : null}
