@@ -6,10 +6,10 @@ This batch adds code paths for native customer push notifications and AI-assiste
 
 - The Dignified Media client uses Expo Notifications and Expo Device. Push is opt-in and defaults off. The app asks the OS for permission only after a customer enables the setting.
 - Android uses a dedicated Dignified Media notification channel. The EAS project ID is read from `EXPO_PUBLIC_EAS_PROJECT_ID` (or the existing EAS Expo config). If the project ID is absent, the app explains that push setup is incomplete and does not register a token.
-- Customer Expo tokens are registered/unregistered through auth-checked Supabase RPCs. The device token table has no direct customer read/write grants; only the trusted delivery worker can query it.
+- Customer Expo tokens are registered/unregistered through auth-checked Supabase RPCs. The device token table has no direct customer read/write grants; only the trusted delivery worker can query it. If OS notification permission is revoked, the client unregisters its stale token and clears the server-side push opt-in.
 - The existing scheduled `customer-retention-worker` now claims due push items through an atomic queue RPC and sends Expo Push messages in batches. It tracks attempts/tickets, retries transient errors up to five times and disables tokens that Expo reports as unregistered.
 - Push respects the customer's master push opt-in and notification-category preferences. Customers who deny permission, turn push off, or have no registered device continue to receive items in the private in-app inbox.
-- Booking status changes (confirmed, ready, cancelled), gallery delivery, human staff chat replies and successful studio payments create deduplicated inbox notifications. Existing booking, storage and occasion reminders are also eligible for push according to their category preferences.
+- Booking status changes (confirmed, ready, cancelled), gallery delivery, human staff chat replies, booking deposits, archive-retrieval checkout and storage-plan checkout create deduplicated inbox notifications. Existing booking, storage and occasion reminders are also eligible for push according to their category preferences.
 - The root app handles foreground alerts and routes notification taps back into the client experience.
 
 ### Required environment and credentials
@@ -51,7 +51,7 @@ Expo Push tickets indicate that Expo accepted a message; they are not proof that
 2. Check opt-in false by default, OS permission denied, OS permission allowed, logout token removal, app restart token re-registration and customer push-off behaviour.
 3. Validate Android FCM credentials on a physical device and ensure push is not claimed as delivered from simulator-only tests.
 4. Validate push category settings independently for booking, payment, message, gallery, storage, occasion and marketing notification types.
-5. Verify new booking status, delivered gallery, successful payment and staff-reply events create one inbox item each; verify unique keys prevent duplicates.
+5. Verify new booking status, delivered gallery, booking deposit, archive checkout, storage-plan checkout and staff-reply events create one inbox item each; verify unique keys prevent duplicates.
 6. Run the scheduled worker twice; check atomic queue claims, successful Expo ticket handling, invalid device token disablement, transient retry and five-attempt limit. Confirm private in-app notifications remain available when push is suppressed.
 7. Verify notification tap returns to the app, and foreground notifications display on Android.
 8. Call the AI function without JWT, with a different customer's conversation ID, with a non-customer message ID and with a staff-handoff conversation; all must be rejected or return handoff without generating an answer.
