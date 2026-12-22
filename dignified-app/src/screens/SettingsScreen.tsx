@@ -40,6 +40,8 @@ const groups: { title: string; rows: Row[] }[] = [
     {name:"Storage renewal reminders",desc:"Remind me before my private photo storage plan expires"},
     {name:"Occasion reminders",desc:"Opt in to reminders for birthdays and anniversaries"},
     {name:"Notification inbox",desc:"View important studio updates and reminders",kind:"action"},
+    {name:"Add occasion reminder",desc:"Save a birthday, wedding anniversary or milestone",kind:"action"},
+    {name:"Manage occasion reminders",desc:"Review your saved occasion dates",kind:"action"},
     {name:"Gallery uploads",desc:"When new photos are delivered"},
     {name:"New posts and media",desc:"New studio posts, stories and media"},
     {name:"Payment updates",desc:"Receipts, deposits and payment status"},
@@ -156,7 +158,13 @@ export function SettingsScreen({ onBack }: Props) {
     if(!modal||!value.trim()) return;
     const supabase=getSupabaseClient();setBusy(true);
     try {
-      if(modal.field==="quiet-hours") {
+      if(modal.field==="occasion") {
+        if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(endValue.trim())||Number.isNaN(Date.parse(`${endValue.trim()}T12:00:00Z`))) throw new Error("Enter the occasion date as YYYY-MM-DD.");
+        if(!user) throw new Error("Sign in to save an occasion reminder.");
+        const {error}=await supabase.from("studio_occasion_reminders").insert({user_id:user.id,occasion_type:"other",title:value.trim(),occasion_date:endValue.trim(),repeat_annually:true,reminder_days_before:7});
+        if(error) throw error;
+        setModal(null);Alert.alert("Occasion saved","We will remind you seven days before this date when occasion reminders are enabled.");
+      } else if(modal.field==="quiet-hours") {
         const validTime=(v:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
         if(!validTime(value.trim())||!validTime(endValue.trim())) throw new Error("Enter both times in 24-hour HH:MM format, for example 22:00 and 07:00.");
         const nextPrefs={...prefs,"Quiet hours enabled":true,"Quiet hours start":value.trim(),"Quiet hours end":endValue.trim()};
@@ -224,6 +232,14 @@ export function SettingsScreen({ onBack }: Props) {
       const {data,error}=await supabase.auth.mfa.listFactors();
       if(error) Alert.alert("Two-factor authentication",error.message);
       else Alert.alert("Two-factor authentication",data.totp?.some(f=>f.status==="verified")?"A verified authenticator factor is enabled.":"No verified authenticator factor is enabled. Enrollment needs the secure verification step before it can be activated.");
+    } else if(name==="Add occasion reminder") {
+      openInput("Add an occasion reminder","occasion");
+    } else if(name==="Manage occasion reminders") {
+      if(!user) {Alert.alert("Sign in required","Sign in to manage occasion reminders.");return;}
+      const {data,error}=await getSupabaseClient().from("studio_occasion_reminders").select("id,title,occasion_date,active").eq("user_id",user.id).order("occasion_date",{ascending:true}).limit(30);
+      if(error) Alert.alert("Occasion reminders",error.message);
+      else if(!data?.length) Alert.alert("No occasions saved","Add a birthday, anniversary or milestone to get started.");
+      else Alert.alert("Saved occasions",data.map(item=>`${item.active?"":"(Paused) "}${item.title} · ${item.occasion_date}`).join("\n"));
     } else if(name==="Notification inbox") {
       if(!user) {Alert.alert("Sign in required","Sign in to view your studio notifications.");return;}
       const {data,error}=await getSupabaseClient().from("studio_notifications").select("id,title,body,created_at,read_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
@@ -271,7 +287,7 @@ export function SettingsScreen({ onBack }: Props) {
       <Text style={s.footer}>DIGNIFIED MEDIA STUDIOS · YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
     </ScrollView>
     <Modal transparent visible={!!modal} animationType="fade" onRequestClose={()=>setModal(null)}>
-      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><>{modal?.field==="password"&&<TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" secureTextEntry style={[s.input,{marginBottom:10}]}/>}<TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="quiet-hours"?"Start time (24-hour HH:MM)":modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"||modal?.field==="quiet-hours"?"numbers-and-punctuation":"default"} style={s.input}/>{modal?.field==="quiet-hours"&&<TextInput value={endValue} onChangeText={setEndValue} placeholder="End time (24-hour HH:MM)" keyboardType="numbers-and-punctuation" style={[s.input,{marginTop:10}]}/>}</><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()||(modal?.field==="password"&&!currentPassword.trim())} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
+      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><>{modal?.field==="password"&&<TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" secureTextEntry style={[s.input,{marginBottom:10}]}/>}<TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="quiet-hours"?"Start time (24-hour HH:MM)":modal?.field==="occasion"?"Occasion name":modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"||modal?.field==="quiet-hours"?"numbers-and-punctuation":"default"} style={s.input}/>{(modal?.field==="quiet-hours"||modal?.field==="occasion")&&<TextInput value={endValue} onChangeText={setEndValue} placeholder={modal?.field==="occasion"?"Occasion date (YYYY-MM-DD)":"End time (24-hour HH:MM)"} keyboardType="numbers-and-punctuation" style={[s.input,{marginTop:10}]}/ >}</><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()||(modal?.field==="password"&&!currentPassword.trim())} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
     </Modal>
   </SafeAreaView>;
 }
