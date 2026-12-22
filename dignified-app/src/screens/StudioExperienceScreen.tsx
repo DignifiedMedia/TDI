@@ -112,7 +112,6 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       supabase.from("storage_plans").select("id,name,description,price_kobo,billing_interval_days,storage_limit_bytes,retention_days").eq("is_active", true).order("price_kobo"),
       supabase.from("storage_subscriptions").select("id,status,ends_at,plan:storage_plans(name,storage_limit_bytes,retention_days)").eq("user_id", user.id).order("ends_at", { ascending: false }).limit(5),
       supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category"),
-      supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20)
     ]);
     if (!wallet.error) setCoinBalance(wallet.data?.balance || 0);
     if (!ledger.error) setCoinHistory(ledger.data || []);
