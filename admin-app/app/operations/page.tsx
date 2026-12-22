@@ -7,7 +7,7 @@ type Booking = { id: string; starts_at: string; status: string; total_kobo: numb
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
 type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
 type PrintOrder = { id: string; status: string; total_kobo: number; delivery_method: string; created_at: string; customer_note: string | null };
-type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
+type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };\ntype AvailabilityRule = { weekday: number; opens_at: string; closes_at: string; slot_interval_minutes: number; capacity: number; is_active: boolean };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
 const printStatuses = ["submitted", "quoted", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
@@ -25,7 +25,7 @@ export default function OperationsPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);
+  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);\n  const [availabilityRules, setAvailabilityRules] = useState<AvailabilityRule[]>([]);\n  const [weekday, setWeekday] = useState("1");\n  const [opensAt, setOpensAt] = useState("09:00");\n  const [closesAt, setClosesAt] = useState("17:00");\n  const [slotInterval, setSlotInterval] = useState("30");\n  const [capacity, setCapacity] = useState("1");
   const [archives, setArchives] = useState<Archive[]>([]);
   const [orders, setOrders] = useState<PrintOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -49,18 +49,18 @@ export default function OperationsPage() {
     }
     setAuthorised(true);
     setStaffRole(membership.role);
-    const [b, a, o, p, changes] = await Promise.all([
+    const [b, a, o, p, changes, hours] = await Promise.all([
       supabase.from("bookings").select("id,starts_at,status,total_kobo,deposit_due_kobo,notes,client_id,category:session_categories(name)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
-      supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100)
+      supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100),\n      supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday")
     ]);
     if (b.error) setNotice(b.error.message); else setBookings((b.data || []) as unknown as Booking[]);
     if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
     if (o.error) setNotice(o.error.message); else setOrders((o.data || []) as PrintOrder[]);
     if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);
-    if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
+    if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);\n    if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
     setChecked(true);
   }, [supabase, user]);
 
@@ -86,6 +86,27 @@ export default function OperationsPage() {
     setBusy(false);
     if (error) setNotice(error.message); else { setNotice("Booking status updated."); await load(); }
   };
+  const saveAvailabilityRule = async () => {
+    if (!supabase || !user) return;
+    const day = Number(weekday), interval = Number(slotInterval), seats = Number(capacity);
+    if (!Number.isInteger(day) || day < 0 || day > 6 || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(opensAt) ||
+      !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(closesAt) || closesAt <= opensAt ||
+      !Number.isInteger(interval) || interval < 15 || interval > 240 ||
+      !Number.isInteger(seats) || seats < 1 || seats > 10) {
+      setNotice("Check the day, opening/closing times, slot interval and capacity.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_availability_rules").upsert({
+      weekday: day, opens_at: opensAt, closes_at: closesAt,
+      slot_interval_minutes: interval, capacity: seats, is_active: true,
+      updated_by: user.id, updated_at: new Date().toISOString()
+    }, { onConflict: "weekday" });
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else { setNotice("Studio opening hours saved."); await load(); }
+  };
+
   const reviewBookingChange = async (id: string, decision: "approved" | "rejected") => {
     if (!supabase) return;
     const note = window.prompt(decision === "approved" ? "Optional note for the client" : "Reason for declining this request");
@@ -154,6 +175,25 @@ export default function OperationsPage() {
         <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}</div>
         <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
       </article>) : <p>No studio booking requests found.</p>}</section>
+      <section style={card}><h2>Studio availability schedule</h2>
+        <p style={muted}>Configure actual opening hours in West Africa Time. Customers can only request slots within these hours and available capacity.</p>
+        {["owner","manager"].includes(staffRole) ? <>
+          <div style={formRow}>
+            <select style={field} value={weekday} onChange={event => setWeekday(event.target.value)}>
+              {["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"].map((day,index) => <option key={day} value={index}>{day}</option>)}
+            </select>
+            <input style={field} type="time" value={opensAt} onChange={event => setOpensAt(event.target.value)} aria-label="Opening time" />
+            <input style={field} type="time" value={closesAt} onChange={event => setClosesAt(event.target.value)} aria-label="Closing time" />
+            <input style={field} type="number" min="15" max="240" value={slotInterval} onChange={event => setSlotInterval(event.target.value)} placeholder="Slot interval (minutes)" />
+            <input style={field} type="number" min="1" max="10" value={capacity} onChange={event => setCapacity(event.target.value)} placeholder="Concurrent sessions" />
+          </div>
+          <button style={button} onClick={() => void saveAvailabilityRule()} disabled={busy}>Save weekly hours</button>
+        </> : <p style={muted}>Only studio owners and managers can change opening hours.</p>}
+        {availabilityRules.length ? availabilityRules.map(rule => <article key={rule.weekday} style={row}>
+          <div><b>{["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][rule.weekday]}</b><p style={muted}>{rule.opens_at.slice(0,5)}–{rule.closes_at.slice(0,5)} WAT · every {rule.slot_interval_minutes} min · capacity {rule.capacity}</p></div>
+          <button style={button} disabled={busy || !["owner","manager"].includes(staffRole)} onClick={() => { setWeekday(String(rule.weekday)); setOpensAt(rule.opens_at.slice(0,5)); setClosesAt(rule.closes_at.slice(0,5)); setSlotInterval(String(rule.slot_interval_minutes)); setCapacity(String(rule.capacity)); }}>Edit</button>
+        </article>) : <p>No opening hours configured. Booking slots remain unavailable until a manager adds the studio schedule.</p>}
+      </section>
       <section style={card}><h2>Cancellation & reschedule requests</h2>
         {bookingChanges.length ? bookingChanges.map(item => <article key={item.id} style={row}>
           <div style={{ flex: 1 }}>
