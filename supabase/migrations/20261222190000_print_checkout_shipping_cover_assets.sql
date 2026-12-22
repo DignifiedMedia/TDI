@@ -390,7 +390,10 @@ begin
       raise exception 'Home delivery is not currently available';
     end if;
   end if;
-  if p_items is null or jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 8 then
+  if p_items is null or jsonb_typeof(p_items) <> 'array' then
+    raise exception 'Print product lines must be a JSON array';
+  end if;
+  if jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 8 then
     raise exception 'Select one to eight print product lines';
   end if;
   if not exists(
