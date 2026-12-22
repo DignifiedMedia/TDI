@@ -83,5 +83,111 @@ Deno.serve(async (req: Request) => {
     await enqueue({ user_id: item.user_id, notification_type: "occasion_reminder", title: `${item.title} is coming up`, body: "A special occasion is approaching. It could be the perfect time to plan a portrait or celebration session with Dignified Media.", dedupe_key: `occasion:${item.id}:${isoDate(next)}`, action_path: "/studio" });
   }
 
+  // Deliver due inbox items to opted-in Expo devices. Queue claiming is atomic,
+  // and failed deliveries are retried by the next scheduled run (up to five attempts).
+  const { data: claimed, error: claimError } = await db.rpc("claim_studio_push_notifications", { p_limit: 100 });
+  if (claimError) {
+    failures.push(claimError.message);
+  } else if (claimed?.length) {
+    const userIds = [...new Set(claimed.map((item: any) => item.user_id))];
+    const [deviceResult, preferenceResult] = await Promise.all([
+      db.from("studio_push_devices").select("id,user_id,expo_push_token").eq("enabled", true).in("user_id", userIds),
+      db.from("studio_notification_preferences").select("user_id,push_enabled").in("user_id", userIds)
+    ]);
+    if (deviceResult.error) failures.push(deviceResult.error.message);
+    if (preferenceResult.error) failures.push(preferenceResult.error.message);
+    const enabledUsers = new Set((preferenceResult.data ?? []).filter((p: any) => p.push_enabled === true).map((p: any) => p.user_id));
+    const devicesByUser = new Map<string, any[]>();
+    for (const device of deviceResult.data ?? []) {
+      const current = devicesByUser.get(device.user_id) ?? [];
+      current.push(device);
+      devicesByUser.set(device.user_id, current);
+    }
+
+    const pendingPushes: { notification: any; device: any }[] = [];
+    for (const notification of claimed) {
+      const devices = enabledUsers.has(notification.user_id) ? (devicesByUser.get(notification.user_id) ?? []) : [];
+      if (!devices.length) {
+        const { error } = await db.from("studio_notifications").update({
+          push_status: "suppressed",
+          push_error: enabledUsers.has(notification.user_id) ? "No registered device" : "Push notifications are disabled"
+        }).eq("id", notification.notification_id).eq("push_status", "sending");
+        if (error) failures.push(error.message);
+        continue;
+      }
+      for (const device of devices) pendingPushes.push({ notification, device });
+    }
+
+    const ticketResults = new Map<string, { ok: boolean; ticketId: string | null; errors: string[] }>();
+    const chunks: typeof pendingPushes[] = [];
+    for (let i = 0; i < pendingPushes.length; i += 100) chunks.push(pendingPushes.slice(i, i + 100));
+    for (const chunk of chunks) {
+      const messagesToSend = chunk.map(({ notification, device }) => ({
+        to: device.expo_push_token,
+        title: notification.title,
+        body: notification.body,
+        sound: "default",
+        priority: "high",
+        channelId: "default",
+        data: { notification_id: notification.notification_id, action_path: notification.action_path ?? "/" }
+      }));
+      try {
+        const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };
+        const expoAccessToken = Deno.env.get("EXPO_ACCESS_TOKEN");
+        if (expoAccessToken) headers.Authorization = `Bearer ${expoAccessToken}`;
+        const response = await fetch("https://exp.host/--/api/v2/push/send", {
+          method: "POST", headers, body: JSON.stringify(messagesToSend)
+        });
+        const payload = await response.json().catch(() => null);
+        const tickets = Array.isArray(payload?.data) ? payload.data : [];
+        if (!response.ok || tickets.length !== chunk.length) {
+          const reason = "Expo Push service did not return a complete ticket response";
+          for (const { notification } of chunk) {
+            const state = ticketResults.get(notification.notification_id) ?? { ok: false, ticketId: null, errors: [] };
+            state.errors.push(reason);
+            ticketResults.set(notification.notification_id, state);
+          }
+          continue;
+        }
+        for (let i = 0; i < chunk.length; i++) {
+          const { notification, device } = chunk[i];
+          const ticket = tickets[i];
+          const state = ticketResults.get(notification.notification_id) ?? { ok: false, ticketId: null, errors: [] };
+          if (ticket?.status === "ok") {
+            state.ok = true;
+            state.ticketId = state.ticketId ?? (typeof ticket.id === "string" ? ticket.id : null);
+          } else {
+            const reason = String(ticket?.message ?? ticket?.details?.error ?? "Push delivery was rejected");
+            state.errors.push(reason);
+            if (ticket?.details?.error === "DeviceNotRegistered") {
+              const { error } = await db.from("studio_push_devices").update({ enabled: false }).eq("id", device.id);
+              if (error) failures.push(error.message);
+            }
+          }
+          ticketResults.set(notification.notification_id, state);
+        }
+      } catch {
+        for (const { notification } of chunk) {
+          const state = ticketResults.get(notification.notification_id) ?? { ok: false, ticketId: null, errors: [] };
+          state.errors.push("Could not reach Expo Push service");
+          ticketResults.set(notification.notification_id, state);
+        }
+      }
+    }
+
+    for (const notification of claimed) {
+      if (!enabledUsers.has(notification.user_id) || !(devicesByUser.get(notification.user_id)?.length)) continue;
+      const state = ticketResults.get(notification.notification_id);
+      const pushStatus = state?.ok ? "sent" : "failed";
+      const { error } = await db.from("studio_notifications").update({
+        push_status: pushStatus,
+        push_sent_at: state?.ok ? now.toISOString() : null,
+        push_ticket_id: state?.ticketId ?? null,
+        push_error: state?.errors.join("; ").slice(0, 500) || null
+      }).eq("id", notification.notification_id).eq("push_status", "sending");
+      if (error) failures.push(error.message);
+    }
+  }
+
   return reply({ created, errors: failures.length, details: failures.slice(0, 10), processed_at: now.toISOString() }, failures.length ? 207 : 200);
 });
