@@ -41,7 +41,7 @@ export default function OperationsPage() {
     setChecked(false);
     const { data: membership, error: membershipError } = await supabase.from("staff_memberships")
       .select("id,role").eq("user_id", user.id).eq("brand", "studio")
-      .in("role", ["owner", "manager", "photographer", "editor", "support_agent"]).limit(1).maybeSingle();
+      .in("role", ["owner", "manager", "photographer", "editor", "support_agent"]).order("role", { ascending: true }).limit(1).maybeSingle();
     if (membershipError || !membership) {
       setAuthorised(false); setChecked(true);
       setNotice("This account is not authorised for Dignified Media operations.");
