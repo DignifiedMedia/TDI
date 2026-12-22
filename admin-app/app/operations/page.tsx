@@ -14,6 +14,10 @@ type Product = { id: string; name: string; price_kobo: number; is_active: boolea
 type AvailabilityRule = { weekday: number; opens_at: string; closes_at: string; slot_interval_minutes: number; capacity: number; is_active: boolean };
 type EventGallery = { id: string; booking_id: string; title: string; upload_closes_at: string; uploads_enabled: boolean; max_uploads: number; created_at: string };
 type GuestUpload = { id: string; event_id: string; event_title: string; guest_name: string; content_type: string; file_size_bytes: number; status: string; staff_note: string | null; created_at: string; preview_url: string | null };
+type Voucher = { id: string; code: string; discount_type: "fixed" | "percent"; discount_value: number; max_redemptions: number; starts_at: string; expires_at: string | null; is_active: boolean };
+type MembershipTier = { id: string; code: string; name: string; min_completed_sessions: number; coin_bonus_percent: number; benefits: string[]; sort_order: number };
+type ReferralAdminRow = { id: string; referrer_user_id: string; referred_user_id: string; status: string; referrer_reward_coins: number; referred_reward_coins: number; created_at: string; qualified_at: string | null };
+type VoucherRedemption = { id: string; voucher_code: string; user_id: string; status: string; discount_kobo: number; created_at: string; reserved_until: string };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
 const printStatuses = ["submitted", "quoted", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
@@ -56,6 +60,17 @@ export default function OperationsPage() {
   const [eventCloseAt, setEventCloseAt] = useState("");
   const [eventMaxUploads, setEventMaxUploads] = useState("200");
   const [eventShareUrl, setEventShareUrl] = useState("");
+  const [vouchers, setVouchers] = useState<Voucher[]>([]);
+  const [membershipTiers, setMembershipTiers] = useState<MembershipTier[]>([]);
+  const [referralRows, setReferralRows] = useState<ReferralAdminRow[]>([]);
+  const [voucherRedemptions, setVoucherRedemptions] = useState<VoucherRedemption[]>([]);
+  const [voucherCode, setVoucherCode] = useState("");
+  const [voucherType, setVoucherType] = useState<"fixed" | "percent">("fixed");
+  const [voucherValue, setVoucherValue] = useState("");
+  const [voucherLimit, setVoucherLimit] = useState("100");
+  const [voucherExpiry, setVoucherExpiry] = useState("");
+  const [referrerRewardCoins, setReferrerRewardCoins] = useState("150");
+  const [referredRewardCoins, setReferredRewardCoins] = useState("150");
 
   const load = useCallback(async () => {
     if (!supabase || !user) return;
@@ -99,6 +114,23 @@ export default function OperationsPage() {
     const uploadResult = await supabase.functions.invoke("event-gallery", { body: { action: "staff_list" } });
     if (uploadResult.error || uploadResult.data?.error) setNotice(uploadResult.data?.error || uploadResult.error?.message || "Guest upload queue could not be loaded.");
     else setGuestUploads((uploadResult.data?.uploads || []) as GuestUpload[]);
+    if (["owner","manager"].includes(membership.role)) {
+      const [voucherResult, tierResult, referralResult, redemptionResult, settingsResult] = await Promise.all([
+        supabase.from("studio_vouchers").select("id,code,discount_type,discount_value,max_redemptions,starts_at,expires_at,is_active").order("created_at", { ascending: false }).limit(100),
+        supabase.from("studio_membership_tiers").select("id,code,name,min_completed_sessions,coin_bonus_percent,benefits,sort_order").order("sort_order"),
+        supabase.from("studio_referrals").select("id,referrer_user_id,referred_user_id,status,referrer_reward_coins,referred_reward_coins,created_at,qualified_at").order("created_at", { ascending: false }).limit(100),
+        supabase.from("studio_voucher_redemptions").select("id,voucher_code,user_id,status,discount_kobo,created_at,reserved_until").order("created_at", { ascending: false }).limit(100),
+        supabase.from("studio_loyalty_settings").select("referral_referrer_coins,referral_referred_coins").eq("id", true).maybeSingle()
+      ]);
+      if (voucherResult.error) setNotice(voucherResult.error.message); else setVouchers((voucherResult.data || []) as Voucher[]);
+      if (tierResult.error) setNotice(tierResult.error.message); else setMembershipTiers((tierResult.data || []) as MembershipTier[]);
+      if (referralResult.error) setNotice(referralResult.error.message); else setReferralRows((referralResult.data || []) as ReferralAdminRow[]);
+      if (redemptionResult.error) setNotice(redemptionResult.error.message); else setVoucherRedemptions((redemptionResult.data || []) as VoucherRedemption[]);
+      if (!settingsResult.error && settingsResult.data) {
+        setReferrerRewardCoins(String(settingsResult.data.referral_referrer_coins));
+        setReferredRewardCoins(String(settingsResult.data.referral_referred_coins));
+      }
+    }
     setChecked(true);
   }, [supabase, user]);
 
@@ -285,6 +317,83 @@ export default function OperationsPage() {
     else { setNotice(decision === "approve" ? "Guest photo approved for editing. It has not been published." : "Guest photo rejected."); await load(); }
   };
 
+  const createVoucher = async () => {
+    if (!supabase || !user || !["owner","manager"].includes(staffRole)) return;
+    const code = voucherCode.trim().toUpperCase();
+    const value = Number(voucherValue);
+    const limit = Number(voucherLimit);
+    const validValue = voucherType === "percent"
+      ? Number.isInteger(value) && value >= 1 && value <= 100
+      : Number.isFinite(value) && value > 0 && Number.isSafeInteger(Math.round(value * 100));
+    const expires = voucherExpiry ? new Date(voucherExpiry) : null;
+    if (!/^[A-Z0-9_-]{4,24}$/.test(code) || !validValue || !Number.isInteger(limit) || limit < 1 || limit > 100000 ||
+      (expires && (!Number.isFinite(expires.getTime()) || expires.getTime() <= Date.now()))) {
+      setNotice("Check the voucher code, discount, redemption limit and expiry.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_vouchers").insert({
+      code,
+      discount_type: voucherType,
+      discount_value: voucherType === "fixed" ? Math.round(value * 100) : value,
+      max_redemptions: limit,
+      expires_at: expires?.toISOString() || null,
+      created_by: user.id,
+      is_active: true,
+    });
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else {
+      setVoucherCode(""); setVoucherValue(""); setVoucherExpiry("");
+      setNotice("Voucher created and activated.");
+      await load();
+    }
+  };
+
+  const toggleVoucher = async (voucher: Voucher) => {
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
+    setBusy(true);
+    const { error } = await supabase.from("studio_vouchers")
+      .update({ is_active: !voucher.is_active }).eq("id", voucher.id);
+    setBusy(false);
+    if (error) setNotice(error.message); else await load();
+  };
+
+  const saveMembershipTier = async (tier: MembershipTier) => {
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
+    if (!Number.isInteger(tier.min_completed_sessions) || tier.min_completed_sessions < 0 ||
+      !Number.isInteger(tier.coin_bonus_percent) || tier.coin_bonus_percent < 0 || tier.coin_bonus_percent > 100) {
+      setNotice("Tier thresholds must be non-negative and coin bonuses must be between 0% and 100%.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_membership_tiers").update({
+      min_completed_sessions: tier.min_completed_sessions,
+      coin_bonus_percent: tier.coin_bonus_percent,
+      updated_at: new Date().toISOString(),
+    }).eq("id", tier.id);
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice(tier.name + " tier saved."); await load(); }
+  };
+
+  const saveReferralRewards = async () => {
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
+    const referrer = Number(referrerRewardCoins), referred = Number(referredRewardCoins);
+    if (!Number.isInteger(referrer) || referrer < 0 || referrer > 10000 ||
+      !Number.isInteger(referred) || referred < 0 || referred > 10000) {
+      setNotice("Referral rewards must be whole coin amounts from 0 to 10,000.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_loyalty_settings").update({
+      referral_referrer_coins: referrer,
+      referral_referred_coins: referred,
+      updated_at: new Date().toISOString(),
+    }).eq("id", true);
+    setBusy(false);
+    if (error) setNotice(error.message); else setNotice("Referral reward amounts saved. New referral claims will use these values.");
+  };
+
   if (!supabase) return <main style={shell}><h1>Studio operations</h1><p>Configure the admin Supabase URL and public key.</p></main>;
   if (!user) return <main style={shell}><section style={card}><h1>Studio operations</h1><p>Sign in with an authorised Dignified Media staff account.</p><input style={field} value={email} onChange={event => setEmail(event.target.value)} placeholder="Staff email" /><input style={field} value={password} onChange={event => setPassword(event.target.value)} placeholder="Password" type="password" /><button style={button} onClick={() => void signIn()} disabled={busy}>Sign in</button>{!!notice && <p>{notice}</p>}</section></main>;
   if (!checked) return <main style={shell}><section style={card}>Checking staff access and loading studio operations…</section></main>;
@@ -351,6 +460,71 @@ export default function OperationsPage() {
           </div> : null}
         </article>) : <p>No guest photos are awaiting review.</p>}
       </section>
+      <section style={card}>
+        <h2>Referral rewards</h2>
+        <p style={muted}>Rewards are issued automatically to both customers after a referred customer's first studio booking reaches Ready. Changes apply to new referral claims only.</p>
+        {["owner","manager"].includes(staffRole) ? <>
+          <div style={formRow}>
+            <input style={field} type="number" min="0" max="10000" value={referrerRewardCoins} onChange={event => setReferrerRewardCoins(event.target.value)} placeholder="Referrer coins" />
+            <input style={field} type="number" min="0" max="10000" value={referredRewardCoins} onChange={event => setReferredRewardCoins(event.target.value)} placeholder="New customer coins" />
+          </div>
+          <button style={button} onClick={() => void saveReferralRewards()} disabled={busy}>Save referral rewards</button>
+        </> : <p style={muted}>Only studio owners and managers can change reward amounts.</p>}
+        {referralRows.length ? referralRows.slice(0,10).map(item => <article key={item.id} style={row}>
+          <div style={{ flex: 1 }}>
+            <b>{item.status} · {item.referrer_reward_coins} / {item.referred_reward_coins} coins</b>
+            <p style={muted}>Referrer {item.referrer_user_id} · Referred customer {item.referred_user_id}</p>
+            <small>{item.qualified_at ? "Qualified " + new Date(item.qualified_at).toLocaleString("en-NG") : "Claimed " + new Date(item.created_at).toLocaleString("en-NG")}</small>
+          </div>
+        </article>) : <p>No referral claims yet.</p>}
+      </section>
+
+      <section style={card}>
+        <h2>Studio vouchers</h2>
+        <p style={muted}>Create limited-use fixed-amount or percentage discounts for the next studio booking. Discounts and booking deposit adjustments are calculated by the database.</p>
+        {["owner","manager"].includes(staffRole) ? <>
+          <div style={formRow}>
+            <input style={field} value={voucherCode} onChange={event => setVoucherCode(event.target.value.toUpperCase())} maxLength={24} placeholder="Voucher code" />
+            <select style={field} value={voucherType} onChange={event => setVoucherType(event.target.value as "fixed" | "percent")}>
+              <option value="fixed">Fixed amount (NGN)</option><option value="percent">Percentage</option>
+            </select>
+            <input style={field} type="number" min="1" value={voucherValue} onChange={event => setVoucherValue(event.target.value)} placeholder={voucherType === "fixed" ? "Amount in NGN" : "Percent off (1–100)"} />
+            <input style={field} type="number" min="1" max="100000" value={voucherLimit} onChange={event => setVoucherLimit(event.target.value)} placeholder="Maximum redemptions" />
+            <input style={field} type="datetime-local" value={voucherExpiry} onChange={event => setVoucherExpiry(event.target.value)} aria-label="Voucher expiry (optional)" />
+          </div>
+          <button style={button} onClick={() => void createVoucher()} disabled={busy || !voucherCode.trim() || !voucherValue}>Create voucher</button>
+        </> : <p style={muted}>Only studio owners and managers can create vouchers.</p>}
+        {vouchers.length ? vouchers.map(voucher => <article key={voucher.id} style={row}>
+          <div style={{ flex: 1 }}>
+            <b>{voucher.code} · {voucher.discount_type === "percent" ? voucher.discount_value + "% off" : money(Number(voucher.discount_value)) + " off"}</b>
+            <p style={muted}>Limit {voucher.max_redemptions} · {voucher.expires_at ? "Expires " + new Date(voucher.expires_at).toLocaleString("en-NG") : "No expiry"} · {voucher.is_active ? "Active" : "Paused"}</p>
+          </div>
+          {["owner","manager"].includes(staffRole) ? <button style={button} onClick={() => void toggleVoucher(voucher)} disabled={busy}>{voucher.is_active ? "Pause" : "Activate"}</button> : null}
+        </article>) : <p>No vouchers created.</p>}
+        {voucherRedemptions.length ? <>
+          <h3>Recent redemptions</h3>
+          {voucherRedemptions.slice(0,10).map(item => <article key={item.id} style={row}>
+            <div><b>{item.voucher_code} · {item.status}</b><p style={muted}>Customer {item.user_id} · {item.status === "applied" ? "Saving " + money(Number(item.discount_kobo)) : "Reserved until " + new Date(item.reserved_until).toLocaleString("en-NG")}</p></div>
+          </article>)}
+        </> : null}
+      </section>
+
+      <section style={card}>
+        <h2>Membership tiers</h2>
+        <p style={muted}>Tier progression is based on completed studio sessions. Coin bonuses are applied automatically when a booking is marked Ready.</p>
+        {membershipTiers.length ? membershipTiers.map(tier => <article key={tier.id} style={{ ...row, alignItems: "flex-start" }}>
+          <div style={{ flex: 1 }}>
+            <b>{tier.name}</b>
+            <p style={muted}>{(tier.benefits || []).join(" · ")}</p>
+            {["owner","manager"].includes(staffRole) ? <div style={formRow}>
+              <input style={field} type="number" min="0" value={tier.min_completed_sessions} onChange={event => setMembershipTiers(items => items.map(item => item.id === tier.id ? { ...item, min_completed_sessions: Number(event.target.value) } : item))} aria-label={tier.name + " completed sessions required"} />
+              <input style={field} type="number" min="0" max="100" value={tier.coin_bonus_percent} onChange={event => setMembershipTiers(items => items.map(item => item.id === tier.id ? { ...item, coin_bonus_percent: Number(event.target.value) } : item))} aria-label={tier.name + " coin bonus percentage"} />
+              <button style={button} onClick={() => void saveMembershipTier(tier)} disabled={busy}>Save tier</button>
+            </div> : <p style={muted}>Requires {tier.min_completed_sessions} completed sessions · {tier.coin_bonus_percent}% coin bonus</p>}
+          </div>
+        </article>) : <p>No membership tiers configured.</p>}
+      </section>
+
       <section style={card}><h2>Studio availability schedule</h2>
         <p style={muted}>Configure actual opening hours in West Africa Time. Customers can only request slots within these hours and available capacity.</p>
         {["owner","manager"].includes(staffRole) ? <>

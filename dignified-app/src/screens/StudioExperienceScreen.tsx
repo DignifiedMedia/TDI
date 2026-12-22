@@ -6,7 +6,10 @@ import { useAuth } from "../auth/AuthProvider";
 
 type Mode = "booking" | "gallery" | "chat" | "profile";
 type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
-type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; category?: { name: string } | null };
+type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; discount_kobo: number; notes: string | null; category?: { name: string } | null };
+type MembershipTier = { id: string; code: string; name: string; min_completed_sessions: number; coin_bonus_percent: number; benefits: string[] };
+type ReferralRow = { id: string; status: string; referrer_user_id: string; referred_user_id: string; referrer_reward_coins: number; referred_reward_coins: number; created_at: string };
+type VoucherReservation = { id: string; voucher_code: string; discount_type: string; discount_value: number; discount_kobo: number; reserved_until: string };
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };
 type BookingReceipt = { id: string; booking_id: string; amount_kobo: number; provider_reference: string | null; verified_at: string | null };
 type AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: number };
@@ -70,12 +73,19 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [bookingPayment, setBookingPayment] = useState<{ booking_id: string; payment_id: string; reference: string } | null>(null);
   const [paidBookingIds, setPaidBookingIds] = useState<string[]>([]);
   const [bookingReceipts, setBookingReceipts] = useState<BookingReceipt[]>([]);
+  const [membershipTiers, setMembershipTiers] = useState<MembershipTier[]>([]);
+  const [completedSessionCount, setCompletedSessionCount] = useState(0);
+  const [referralRows, setReferralRows] = useState<ReferralRow[]>([]);
+  const [referralCode, setReferralCode] = useState("");
+  const [referralClaimInput, setReferralClaimInput] = useState("");
+  const [voucherInput, setVoucherInput] = useState("");
+  const [pendingVoucher, setPendingVoucher] = useState<VoucherReservation | null>(null);
 
   const loadBookings = useCallback(async () => {
     if (!supabase || !user) return;
     const [cats, rows, payments, changes] = await Promise.all([
       supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
-      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
+      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
       supabase.from("payments").select("id,booking_id,amount_kobo,provider_reference,verified_at,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success"),
       supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,status,staff_note").eq("client_id", user.id).order("created_at", { ascending: false }).limit(50)
     ]);
@@ -105,13 +115,17 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const loadProfile = useCallback(async () => {
     if (!supabase || !user) return;
-    const [wallet, ledger, archives, storage, subs, covers] = await Promise.all([
+    const [wallet, ledger, archives, storage, subs, covers, tiers, completed, referrals, reservedVoucher] = await Promise.all([
       supabase.from("coin_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
       supabase.from("coin_ledger").select("id,entry_type,amount,balance_after,note,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(8),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("storage_plans").select("id,name,description,price_kobo,billing_interval_days,storage_limit_bytes,retention_days").eq("is_active", true).order("price_kobo"),
       supabase.from("storage_subscriptions").select("id,status,ends_at,plan:storage_plans(name,storage_limit_bytes,retention_days)").eq("user_id", user.id).order("ends_at", { ascending: false }).limit(5),
       supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category"),
+      supabase.from("studio_membership_tiers").select("id,code,name,min_completed_sessions,coin_bonus_percent,benefits").eq("is_active", true).order("min_completed_sessions"),
+      supabase.from("bookings").select("id", { count: "exact", head: true }).eq("client_id", user.id).eq("brand", "studio").eq("status", "ready"),
+      supabase.from("studio_referrals").select("id,status,referrer_user_id,referred_user_id,referrer_reward_coins,referred_reward_coins,created_at").or("referrer_user_id.eq." + user.id + ",referred_user_id.eq." + user.id).order("created_at", { ascending: false }).limit(30),
+      supabase.from("studio_voucher_redemptions").select("id,voucher_code,discount_type,discount_value,discount_kobo,reserved_until").eq("user_id", user.id).eq("status", "reserved").order("created_at", { ascending: false }).limit(1).maybeSingle(),
     ]);
     if (!wallet.error) setCoinBalance(wallet.data?.balance || 0);
     if (!ledger.error) setCoinHistory(ledger.data || []);
@@ -119,6 +133,10 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     if (!storage.error) setPlans(storage.data || []);
     if (!subs.error) setSubscriptions(subs.data || []);
     if (!covers.error) setTemplates(covers.data || []);
+    if (!tiers.error) setMembershipTiers((tiers.data || []) as MembershipTier[]);
+    setCompletedSessionCount(completed.count || 0);
+    if (!referrals.error) setReferralRows((referrals.data || []) as ReferralRow[]);
+    if (!reservedVoucher.error) setPendingVoucher((reservedVoucher.data || null) as VoucherReservation | null);
     const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
     if (!printResult.error) setPrintOrders((printResult.data || []) as PrintOrder[]);
   }, [supabase, user]);
@@ -367,6 +385,63 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     setBusy(false);
     if (result.error) setNotice(result.error.message); else { setDraft(""); await loadChat(); }
   };
+  const createReferralCode = async () => {
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.rpc("ensure_studio_referral_code");
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else {
+      const code = String(result.data || "");
+      setReferralCode(code);
+      setNotice(code ? "Your referral code is ready to share." : "A referral code could not be created.");
+    }
+  };
+
+  const claimReferral = async () => {
+    if (!supabase || !referralClaimInput.trim()) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.rpc("claim_studio_referral", { p_code: referralClaimInput.trim() });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else {
+      setReferralClaimInput("");
+      setNotice("Referral code applied. Both accounts earn Dignified Coins after your first studio session is completed.");
+      await loadProfile();
+    }
+  };
+
+  const reserveVoucher = async () => {
+    if (!supabase || !voucherInput.trim()) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.rpc("reserve_studio_voucher", { p_code: voucherInput.trim() });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else {
+      const row = Array.isArray(result.data) ? result.data[0] : result.data;
+      if (!row) { setNotice("Voucher could not be reserved."); return; }
+      setVoucherInput("");
+      setPendingVoucher({
+        id: "",
+        voucher_code: row.code,
+        discount_type: row.discount_type,
+        discount_value: Number(row.discount_value),
+        discount_kobo: 0,
+        reserved_until: row.reserved_until
+      });
+      setNotice("Voucher reserved for your next booking. It will be applied automatically when you send the booking request.");
+    }
+  };
+
+  const releaseVoucher = async () => {
+    if (!supabase) return;
+    setBusy(true);
+    const result = await supabase.rpc("release_studio_voucher");
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else { setPendingVoucher(null); setNotice("Your reserved voucher has been removed."); }
+  };
+
   const requestHuman = async () => {
     if (!supabase || !conversationId) return;
     setBusy(true);
@@ -413,6 +488,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         <Text style={s.cardTitle}>{booking.category?.name || "Studio session"}</Text><Text style={s.copy}>{dateLabel(booking.starts_at)} · {statusText[booking.status] || booking.status}</Text>
         <View style={s.timeline}>{journey.map((step,index) => <View key={step} style={s.timelineRow}><View style={[s.dot, journey.indexOf(booking.status) >= index && s.dotActive]} /><Text style={s.small}>{statusText[step]}</Text></View>)}</View>
         <Text style={s.small}>Package {money(Number(booking.total_kobo))} · Deposit {money(Number(booking.deposit_due_kobo))}</Text>
+        {Number(booking.discount_kobo || 0) > 0 && <Text style={s.small}>Voucher saving: {money(Number(booking.discount_kobo))} · applied to this booking</Text>}
         {booking.status === "confirmed" && Number(booking.deposit_due_kobo) > 0 && !paidBookingIds.includes(booking.id)
           ? <Button label={bookingPayment?.booking_id === booking.id ? "Verify deposit payment" : "Pay deposit " + money(Number(booking.deposit_due_kobo))}
               onPress={() => bookingPayment?.booking_id === booking.id ? void verifyBookingDeposit() : void payBookingDeposit(booking)} />
@@ -487,6 +563,58 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       <View style={s.hero}><Text style={s.heroLabel}>DIGNIFIED COINS</Text><Text style={s.coins}>{coinBalance.toLocaleString("en-NG")}</Text><Text style={s.heroCopy}>Earned from eligible completed sessions. Coins have no cash value and cannot be withdrawn or transferred.</Text></View>
       <Text style={s.section}>RECENT COIN ACTIVITY</Text>
       {coinHistory.length ? coinHistory.map(row => <View key={row.id} style={s.rowCard}><View><Text style={s.cardTitle}>{row.note || row.entry_type}</Text><Text style={s.small}>{dateLabel(row.created_at)}</Text></View><Text style={s.price}>{row.amount > 0 ? "+" : ""}{row.amount}</Text></View>) : <Text style={s.copy}>Your coin activity appears after an eligible session.</Text>}
+      <Text style={s.section}>MEMBERSHIP TIER</Text>
+      {(() => {
+        const currentTier = membershipTiers.filter(tier => completedSessionCount >= tier.min_completed_sessions).slice(-1)[0];
+        const nextTier = membershipTiers.find(tier => tier.min_completed_sessions > completedSessionCount);
+        const progress = nextTier && currentTier
+          ? Math.max(0, Math.min(100, ((completedSessionCount - currentTier.min_completed_sessions) /
+            Math.max(1, nextTier.min_completed_sessions - currentTier.min_completed_sessions)) * 100))
+          : nextTier ? Math.max(0, Math.min(100, completedSessionCount / Math.max(1, nextTier.min_completed_sessions) * 100)) : 100;
+        return <View style={s.card}>
+          <View style={s.row}><Text style={s.cardTitle}>{currentTier?.name || "Studio member"}</Text><Text style={s.price}>{currentTier?.coin_bonus_percent || 0}% coin bonus</Text></View>
+          <Text style={s.copy}>{completedSessionCount} completed studio {completedSessionCount === 1 ? "session" : "sessions"}</Text>
+          {(currentTier?.benefits || []).map((benefit, index) => <Text key={index} style={s.small}>• {benefit}</Text>)}
+          {nextTier ? <>
+            <Text style={s.small}>{nextTier.min_completed_sessions - completedSessionCount} more completed {nextTier.min_completed_sessions - completedSessionCount === 1 ? "session" : "sessions"} to reach {nextTier.name}</Text>
+            <View style={s.tierTrack}><View style={[s.tierProgress,{width: progress + "%"}]} /></View>
+          </> : <Text style={s.small}>You have reached the highest active studio membership tier.</Text>}
+        </View>;
+      })()}
+
+      <Text style={s.section}>REFER A FRIEND</Text>
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Share the studio experience</Text>
+        <Text style={s.copy}>Create a personal code and invite a friend who has not booked with the studio before. Referral Coins are credited to both accounts after your friend completes their first studio session.</Text>
+        {referralCode
+          ? <View style={s.referralCode}><Text style={s.referralCodeLabel}>YOUR REFERRAL CODE</Text><Text style={s.referralCodeValue}>{referralCode}</Text><Button label="Share referral code" onPress={() => void Share.share({ message: "Book your photography session with Dignified Media. Use my referral code: " + referralCode })} />
+          </View>
+          : <Button label="Create my referral code" onPress={() => void createReferralCode()} />}
+        <Text style={s.cardTitle}>Have a referral code?</Text>
+        <TextInput value={referralClaimInput} onChangeText={setReferralClaimInput} autoCapitalize="characters" placeholder="Enter a friend's referral code" style={s.input} maxLength={24} />
+        <Button label="Apply referral code" onPress={() => void claimReferral()} disabled={referralClaimInput.trim().length < 4} />
+        {referralRows.length ? referralRows.map(item => <View key={item.id} style={s.rowCard}>
+          <View style={s.grow}>
+            <Text style={s.cardTitle}>{item.referrer_user_id === user.id ? "Friend invited" : "Referred by a friend"} · {item.status}</Text>
+            <Text style={s.small}>{item.status === "rewarded" ? "Referral rewards have been credited." : item.status === "pending" ? "Waiting for the first completed studio session." : "Referral not eligible."}</Text>
+          </View>
+        </View>) : <Text style={s.small}>Your referral activity will appear here.</Text>}
+      </View>
+
+      <Text style={s.section}>STUDIO VOUCHERS</Text>
+      <View style={s.card}>
+        <Text style={s.cardTitle}>Redeem a booking voucher</Text>
+        <Text style={s.copy}>Reserve one voucher for your next booking. Eligible discounts are calculated by the studio system and applied automatically to the booking total and deposit.</Text>
+        {pendingVoucher ? <>
+          <View style={s.row}><Text style={s.cardTitle}>{pendingVoucher.voucher_code}</Text><Text style={s.price}>{pendingVoucher.discount_type === "percent" ? pendingVoucher.discount_value + "% off" : money(pendingVoucher.discount_value) + " off"}</Text></View>
+          <Text style={s.small}>Reserved until {dateLabel(pendingVoucher.reserved_until)} · applied when your next booking request is submitted.</Text>
+          <Button label="Remove reserved voucher" onPress={() => void releaseVoucher()} />
+        </> : <>
+          <TextInput value={voucherInput} onChangeText={setVoucherInput} autoCapitalize="characters" placeholder="Enter voucher code" style={s.input} maxLength={24} />
+          <Button label="Reserve voucher for my next booking" onPress={() => void reserveVoucher()} disabled={voucherInput.trim().length < 4} />
+        </>}
+      </View>
+
       <Text style={s.section}>ARCHIVE RETRIEVAL</Text><Text style={s.copy}>Request a search for older photographs. The team checks availability and quotes a price before payment.</Text>
       <TextInput value={archiveDescription} onChangeText={setArchiveDescription} placeholder="Describe the event, approximate date and photos" multiline style={[s.input,s.multiline]} />
       <Button label="Request archive search" onPress={() => void requestArchive()} disabled={archiveDescription.trim().length < 10} />
@@ -535,5 +663,7 @@ const s = StyleSheet.create({
  hero:{backgroundColor:C.navy,padding:22,borderRadius:17,marginTop:5},heroLabel:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5},coins:{color:C.white,fontSize:39,fontWeight:"800",marginTop:7},
  heroCopy:{color:"#D9DFE8",fontSize:11,lineHeight:17,marginTop:5},rowCard:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:12,padding:13,marginBottom:8,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
  grow:{flex:1},slotGrid:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:10},slot:{backgroundColor:C.white,borderColor:C.border,borderWidth:1,borderRadius:9,padding:10,minWidth:82,alignItems:"center"},slotSelected:{borderColor:C.gold,borderWidth:2},slotText:{color:C.navy,fontSize:12,fontWeight:"900"},slotCapacity:{color:C.muted,fontSize:9,marginTop:3},receipt:{backgroundColor:"#EEF4EF",padding:11,borderRadius:9,marginTop:10},receiptTitle:{color:"#245B38",fontSize:10,fontWeight:"900",letterSpacing:1},changeNotice:{backgroundColor:"#F1EADB",padding:9,borderRadius:8,marginTop:9},changeActions:{marginTop:8,gap:5},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
+ tierTrack:{height:7,borderRadius:4,backgroundColor:C.ash,overflow:"hidden",marginTop:9},tierProgress:{height:7,borderRadius:4,backgroundColor:C.gold},
+ referralCode:{backgroundColor:C.navy,borderRadius:11,padding:13,marginVertical:10},referralCodeLabel:{color:C.gold,fontSize:9,fontWeight:"900",letterSpacing:1.4},referralCodeValue:{color:C.white,fontSize:25,fontWeight:"900",letterSpacing:3,marginTop:6},
  center:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:C.canvas,padding:24},loading:{paddingVertical:14,alignItems:"center"}
 });

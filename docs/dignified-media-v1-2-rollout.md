@@ -43,3 +43,13 @@
 - Real-time studio slot reservation and photographer assignment. A booking request requires staff confirmation.
 
 No migration or Edge Function is deployed to production by this PR.
+
+
+## Referrals, vouchers and membership tiers
+
+- Apply `20261222150000_referrals_vouchers_membership_tiers.sql` to staging only.
+- Referral codes are created per customer and may be claimed only before the referred customer makes their first studio booking. Both users receive the configured Dignified Coins only when that referred customer's first studio booking transitions to Ready; the trigger is idempotent.
+- Membership tier progress is based on Ready studio bookings. Active tier coin bonuses are included in the server-side session reward calculation; historical rewards are not recalculated.
+- Voucher codes are manager-created with a fixed NGN amount or a percentage discount and a maximum redemption count/optional expiry. A customer may reserve one voucher for 12 hours; it is applied to the next booking request and consumed atomically with the booking. The database adjusts the deposit proportionally to the discounted booking total.
+- Test self-referral rejection, second-referral rejection, existing-customer rejection, first completed booking reward, duplicate-trigger protection, zero-value reward settings, inactive/expired/fully redeemed vouchers, simultaneous voucher reservations, booking rollback, package minimums, fixed and percentage discounts, and correct tier bonus thresholds.
+- Tier and referral reward settings may be adjusted by Studio owners/managers. Voucher creation and activation are owner/manager-only. Client inserts or updates to referral, voucher redemption and coin ledger records are not granted.
