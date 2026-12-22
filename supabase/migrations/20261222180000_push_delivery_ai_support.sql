@@ -3,7 +3,9 @@
 -- AI messages are generated server-side only; no client can impersonate an assistant reply.
 
 alter table public.studio_notification_preferences
-  add column if not exists push_enabled boolean not null default false;
+  add column if not exists push_enabled boolean not null default false,
+  add column if not exists message_updates boolean not null default true,
+  add column if not exists payment_updates boolean not null default true;
 
 alter table public.studio_notifications
   add column if not exists push_status text not null default 'pending',
