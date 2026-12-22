@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
+import { QRCodeSVG } from "qrcode.react";
 
 type Booking = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; client_id: string; assigned_photographer_id?: string | null; category?: { name: string } | null };
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
@@ -11,6 +12,8 @@ type PrintOrder = { id: string; status: string; total_kobo: number; delivery_met
 type Photographer = { user_id: string; role: string };
 type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
 type AvailabilityRule = { weekday: number; opens_at: string; closes_at: string; slot_interval_minutes: number; capacity: number; is_active: boolean };
+type EventGallery = { id: string; booking_id: string; title: string; upload_closes_at: string; uploads_enabled: boolean; max_uploads: number; created_at: string };
+type GuestUpload = { id: string; event_id: string; event_title: string; guest_name: string; content_type: string; file_size_bytes: number; status: string; staff_note: string | null; created_at: string; preview_url: string | null };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
 const printStatuses = ["submitted", "quoted", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
@@ -46,6 +49,13 @@ export default function OperationsPage() {
   const [productDays, setProductDays] = useState("14");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
+  const [eventGalleries, setEventGalleries] = useState<EventGallery[]>([]);
+  const [guestUploads, setGuestUploads] = useState<GuestUpload[]>([]);
+  const [eventBookingId, setEventBookingId] = useState("");
+  const [eventTitle, setEventTitle] = useState("");
+  const [eventCloseAt, setEventCloseAt] = useState("");
+  const [eventMaxUploads, setEventMaxUploads] = useState("200");
+  const [eventShareUrl, setEventShareUrl] = useState("");
 
   const load = useCallback(async () => {
     if (!supabase || !user) return;
@@ -81,6 +91,14 @@ export default function OperationsPage() {
     if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
     const correctionResult = await supabase.from("gallery_correction_requests").select("id,photo_id,client_id,request_type,instructions,status,created_at").in("status",["submitted","in_review","needs_clarification"]).order("created_at",{ascending:true}).limit(100);
     if (correctionResult.error) setNotice(correctionResult.error.message); else setCorrectionRequests((correctionResult.data || []) as CorrectionRequest[]);
+    const eventResult = await supabase.from("studio_event_galleries")
+      .select("id,booking_id,title,upload_closes_at,uploads_enabled,max_uploads,created_at")
+      .order("created_at", { ascending: false }).limit(50);
+    if (eventResult.error) setNotice(eventResult.error.message);
+    else setEventGalleries((eventResult.data || []) as EventGallery[]);
+    const uploadResult = await supabase.functions.invoke("event-gallery", { body: { action: "staff_list" } });
+    if (uploadResult.error || uploadResult.data?.error) setNotice(uploadResult.data?.error || uploadResult.error?.message || "Guest upload queue could not be loaded.");
+    else setGuestUploads((uploadResult.data?.uploads || []) as GuestUpload[]);
     setChecked(true);
   }, [supabase, user]);
 
@@ -210,13 +228,70 @@ export default function OperationsPage() {
     if (error) setNotice(error.message); else await load();
   };
 
+  const createEventGallery = async () => {
+    if (!supabase || !user || !["owner","manager"].includes(staffRole)) return;
+    const title = eventTitle.trim();
+    const maxUploads = Number(eventMaxUploads);
+    const closesAt = new Date(eventCloseAt);
+    const eligibleBooking = bookings.find(item => item.id === eventBookingId && ["confirmed","shot","editing","ready"].includes(item.status));
+    if (!eligibleBooking || title.length < 2 || title.length > 120 || !Number.isFinite(closesAt.getTime()) ||
+      closesAt.getTime() <= Date.now() || !Number.isInteger(maxUploads) || maxUploads < 1 || maxUploads > 1000) {
+      setNotice("Choose an eligible booking, enter an event title, a future upload closing time and a limit from 1 to 1,000.");
+      return;
+    }
+    if (eventGalleries.some(item => item.booking_id === eventBookingId)) {
+      setNotice("An event upload page already exists for this booking.");
+      return;
+    }
+    setBusy(true); setNotice("");
+    try {
+      const random = new Uint8Array(32);
+      crypto.getRandomValues(random);
+      const token = Array.from(random).map(value => value.toString(16).padStart(2,"0")).join("");
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+      const tokenHash = Array.from(new Uint8Array(digest)).map(value => value.toString(16).padStart(2,"0")).join("");
+      const { error } = await supabase.from("studio_event_galleries").insert({
+        booking_id: eventBookingId,
+        title,
+        token_hash: tokenHash,
+        upload_closes_at: closesAt.toISOString(),
+        max_uploads: maxUploads,
+        uploads_enabled: true,
+        created_by: user.id,
+      });
+      if (error) throw error;
+      setEventShareUrl(window.location.origin + "/event/" + token);
+      setEventTitle("");
+      setEventCloseAt("");
+      setNotice("Event guest-upload page created. Save or print its QR code now; the private token is not stored in readable form and cannot be recovered after this screen is closed.");
+      await load();
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Event page could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reviewEventUpload = async (uploadId: string, decision: "approve" | "reject") => {
+    if (!supabase || !["owner","manager","editor"].includes(staffRole)) return;
+    const note = window.prompt(decision === "approve" ? "Optional note for the editing team" : "Reason for rejecting this guest photo");
+    if (note === null) return;
+    setBusy(true);
+    const { error, data } = await supabase.functions.invoke("event-gallery", {
+      body: { action: "review", upload_id: uploadId, decision, staff_note: note.trim() },
+    });
+    setBusy(false);
+    if (error || data?.error) setNotice(data?.error || error?.message || "Guest upload could not be reviewed.");
+    else { setNotice(decision === "approve" ? "Guest photo approved for editing. It has not been published." : "Guest photo rejected."); await load(); }
+  };
+
   if (!supabase) return <main style={shell}><h1>Studio operations</h1><p>Configure the admin Supabase URL and public key.</p></main>;
   if (!user) return <main style={shell}><section style={card}><h1>Studio operations</h1><p>Sign in with an authorised Dignified Media staff account.</p><input style={field} value={email} onChange={event => setEmail(event.target.value)} placeholder="Staff email" /><input style={field} value={password} onChange={event => setPassword(event.target.value)} placeholder="Password" type="password" /><button style={button} onClick={() => void signIn()} disabled={busy}>Sign in</button>{!!notice && <p>{notice}</p>}</section></main>;
   if (!checked) return <main style={shell}><section style={card}>Checking staff access and loading studio operations…</section></main>;
   if (!authorised) return <main style={shell}><section style={card}><h1>Access restricted</h1><p>{notice || "Your account does not have Dignified Media staff permissions."}</p></section></main>;
 
   return <main style={shell}>
-    <aside style={side}><a href="/" style={{ color: "#D7B66D", letterSpacing: 3, fontWeight: 900, textDecoration: "none" }}>DIGNIFIED</a><p style={{ color: "#B8C0CE", fontSize: 11 }}>STAFF WORKSPACE</p><a href="/" style={nav}>Overview</a><a href="/operations" style={navActive}>Studio operations</a><a href="/feed" style={nav}>Feed & publishing</a><a href="/settings" style={nav}>Settings</a></aside>
+    <aside style={side}><a href="/" style={{ color: "#D7B66D", letterSpacing: 3, fontWeight: 900, textDecoration: "none" }}>DIGNIFIED</a><p style={{ color: "#B8C0CE", fontSize: 11 }}>STAFF WORKSPACE</p><a href="/" style={nav}>Overview</a><a href="/operations" style={navActive}>Studio operations</a><a href="/operations#event-galleries" style={nav}>QR event galleries</a><a href="/feed" style={nav}>Feed & publishing</a><a href="/settings" style={nav}>Settings</a></aside>
     <section style={main}><p style={{ color: "#92743C", letterSpacing: 2, fontSize: 11 }}>DIGNIFIED MEDIA · OPERATIONS</p><h1 style={{ fontFamily: "Georgia,serif", fontWeight: 400, color: "#101D35" }}>Client studio workflow</h1>
       {!!notice && <p style={noticeStyle}>{notice}</p>}
       <section style={card}><h2>Booking requests & shoot journey</h2>{bookings.length ? bookings.map(item => <article key={item.id} style={row}>
@@ -228,6 +303,54 @@ export default function OperationsPage() {
         </div>
         <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
       </article>) : <p>No studio booking requests found.</p>}</section>
+      <section id="event-galleries" style={card}>
+        <h2>QR event galleries & guest uploads</h2>
+        <p style={muted}>Create a time-limited guest upload page for a confirmed shoot. The QR opens a public web page; photos are stored privately and must be reviewed before editing.</p>
+        {["owner","manager"].includes(staffRole) ? <>
+          <div style={formRow}>
+            <select style={field} value={eventBookingId} onChange={event => setEventBookingId(event.target.value)}>
+              <option value="">Choose a confirmed shoot</option>
+              {bookings.filter(item => ["confirmed","shot","editing","ready"].includes(item.status) && !eventGalleries.some(eventGallery => eventGallery.booking_id === item.id))
+                .map(item => <option key={item.id} value={item.id}>{new Date(item.starts_at).toLocaleDateString("en-NG")} · {item.category?.name || "Studio session"} · {item.id.slice(0,8)}</option>)}
+            </select>
+            <input style={field} value={eventTitle} onChange={event => setEventTitle(event.target.value)} maxLength={120} placeholder="Event title (e.g. Olowosile wedding)" />
+            <input style={field} type="datetime-local" value={eventCloseAt} onChange={event => setEventCloseAt(event.target.value)} aria-label="Guest upload closing date and time" />
+            <input style={field} type="number" min="1" max="1000" value={eventMaxUploads} onChange={event => setEventMaxUploads(event.target.value)} placeholder="Maximum guest images" />
+          </div>
+          <button style={button} onClick={() => void createEventGallery()} disabled={busy || !eventBookingId || !eventTitle.trim() || !eventCloseAt}>Create QR event page</button>
+        </> : <p style={muted}>Only studio owners and managers can create event pages.</p>}
+        {eventShareUrl && <div style={{ ...row, justifyContent: "flex-start", alignItems: "center", flexWrap: "wrap" }}>
+          <QRCodeSVG value={eventShareUrl} size={210} level="H" includeMargin />
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <b>New guest upload QR</b><p style={muted}>Print this code or share the secure link with event guests. Save the QR now; the raw access token cannot be retrieved later.</p>
+            <button style={button} onClick={() => void navigator.clipboard.writeText(eventShareUrl)}>Copy guest link</button>
+            <p style={muted}>{eventShareUrl}</p>
+          </div>
+        </div>}
+        {eventGalleries.length ? eventGalleries.map(item => <article key={item.id} style={row}>
+          <div style={{ flex: 1 }}>
+            <b>{item.title}</b>
+            <p style={muted}>{new Date(item.upload_closes_at).toLocaleString("en-NG")} · limit {item.max_uploads} · {item.uploads_enabled ? "Uploads enabled" : "Uploads disabled"}</p>
+            <small>Booking {item.booking_id}</small>
+          </div>
+        </article>) : <p>No QR event pages created yet.</p>}
+      </section>
+      <section style={card}>
+        <h2>Guest photo moderation</h2>
+        <p style={muted}>Private submissions are visible only to studio staff. Approving a photo sends it to the editing workflow; it does not publish or add the image to a customer gallery automatically.</p>
+        {guestUploads.length ? guestUploads.map(item => <article key={item.id} style={row}>
+          {item.preview_url ? <img src={item.preview_url} alt="Private guest submission" style={{ width: 92, height: 92, objectFit: "cover", borderRadius: 10 }} /> : <div style={{ width: 92, height: 92, borderRadius: 10, background: "#E9EBEF" }} />}
+          <div style={{ flex: 1 }}>
+            <b>{item.guest_name} · {item.status.replace(/_/g," ")}</b>
+            <p style={muted}>{item.event_title} · {(item.file_size_bytes / (1024 * 1024)).toFixed(1)} MB · {new Date(item.created_at).toLocaleString("en-NG")}</p>
+            {item.staff_note ? <small>{item.staff_note}</small> : null}
+          </div>
+          {item.status === "pending_review" && ["owner","manager","editor"].includes(staffRole) ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            <button style={button} onClick={() => void reviewEventUpload(item.id,"approve")} disabled={busy}>Approve for editing</button>
+            <button style={{ ...button, background: "#E9EBEF" }} onClick={() => void reviewEventUpload(item.id,"reject")} disabled={busy}>Reject</button>
+          </div> : null}
+        </article>) : <p>No guest photos are awaiting review.</p>}
+      </section>
       <section style={card}><h2>Studio availability schedule</h2>
         <p style={muted}>Configure actual opening hours in West Africa Time. Customers can only request slots within these hours and available capacity.</p>
         {["owner","manager"].includes(staffRole) ? <>
