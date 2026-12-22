@@ -232,7 +232,8 @@ Deno.serve(async (req: Request) => {
         if (!response.ok || !verified?.status || !tx || tx.status !== "success" ||
           Number(tx.amount) !== Number(order.amount_kobo) || tx.currency !== order.currency ||
           tx.reference !== order.provider_reference || String(tx.metadata?.order_id ?? "") !== order.id ||
-          String(tx.metadata?.user_id ?? "") !== auth.user.id || String(tx.metadata?.order_type ?? "") !== order.order_type) {
+          String(tx.metadata?.user_id ?? "") !== auth.user.id || String(tx.metadata?.order_type ?? "") !== order.order_type ||
+          (order.order_type === "studio_print_order" && String(tx.metadata?.print_order_id ?? "") !== order.print_order_id)) {
           return reply({ error: "Transaction details do not match this purchase" }, 409);
         }
         const { data: paidOrder, error: paidError } = await admin.from("commerce_orders")
