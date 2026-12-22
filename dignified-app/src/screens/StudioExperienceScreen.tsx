@@ -7,7 +7,7 @@ import { useAuth } from "../auth/AuthProvider";
 type Mode = "booking" | "gallery" | "chat" | "profile";
 type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
 type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; category?: { name: string } | null };
-type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };\ntype BookingReceipt = { id: string; booking_id: string; amount_kobo: number; provider_reference: string | null; verified_at: string | null };
+type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };\ntype BookingReceipt = { id: string; booking_id: string; amount_kobo: number; provider_reference: string | null; verified_at: string | null };\ntype AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: number };
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
@@ -30,7 +30,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [rescheduleBookingId, setRescheduleBookingId] = useState("");
   const [changeDate, setChangeDate] = useState("");
   const [changeTime, setChangeTime] = useState("10:00");
-  const [changeNote, setChangeNote] = useState("");
+  const [changeNote, setChangeNote] = useState("");\n  const [availableSlots, setAvailableSlots] = useState<AvailableSlot[]>([]);
   const [categoryId, setCategoryId] = useState("");
   const [shootDate, setShootDate] = useState("");
   const [shootTime, setShootTime] = useState("10:00");
@@ -160,6 +160,19 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Deposit verification is not complete."); return; }
     setPaidBookingIds(current => current.includes(bookingPayment.booking_id) ? current : [...current, bookingPayment.booking_id]);
     setBookingPayment(null); setNotice("Your booking deposit has been verified by Paystack."); await loadBookings();
+  };
+
+  const checkAvailability = async () => {
+    if (!supabase || !categoryId) { setNotice("Choose a studio package first."); return; }
+    if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(shootDate)) { setNotice("Enter a date as YYYY-MM-DD first."); return; }
+    setBusy(true); setNotice(""); setAvailableSlots([]);
+    const result = await supabase.rpc("get_studio_available_slots", { p_category_id: categoryId, p_date: shootDate });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else {
+      setAvailableSlots((result.data || []) as AvailableSlot[]);
+      setNotice(result.data?.length ? "Choose one of the available studio times below." : "No appointment times are available on this date. Try another date.");
+    }
   };
 
   const requestBookingChange = async (bookingId: string, kind: "cancellation" | "reschedule") => {
@@ -352,8 +365,17 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         <Text style={s.small}>Deposit {money(Number(item.deposit_kobo))} · {item.duration_minutes} minutes</Text>
       </Pressable>) : <View style={s.card}><Text style={s.cardTitle}>Packages not published yet</Text><Text style={s.copy}>The studio team will publish categories and prices here.</Text></View>}
       <Text style={s.section}>REQUEST A DATE</Text>
-      <TextInput value={shootDate} onChangeText={setShootDate} placeholder="Date · YYYY-MM-DD" style={s.input} />
-      <TextInput value={shootTime} onChangeText={setShootTime} placeholder="Time · HH:MM (24-hour)" style={s.input} />
+      <TextInput value={shootDate} onChangeText={value => { setShootDate(value); setAvailableSlots([]); }} placeholder="Date · YYYY-MM-DD" style={s.input} />
+      <Button label="Check available times" onPress={() => void checkAvailability()} disabled={!categoryId || !shootDate} />
+      {availableSlots.length > 0 && <View style={s.slotGrid}>
+        {availableSlots.map(slot => {
+          const time = new Date(slot.starts_at).toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", hour12: false });
+          return <Pressable key={slot.starts_at} onPress={() => setShootTime(time)} style={[s.slot, shootTime === time && s.slotSelected]}>
+            <Text style={s.slotText}>{time}</Text><Text style={s.slotCapacity}>{slot.remaining_capacity} left</Text>
+          </Pressable>;
+        })}
+      </View>}
+      <Text style={s.small}>Selected time: {shootTime} · West Africa Time</Text>
       <TextInput value={bookingNotes} onChangeText={setBookingNotes} placeholder="Tell us about your shoot (optional)" multiline style={[s.input, s.multiline]} />
       <Button label="Send booking request" onPress={() => void requestBooking()} disabled={!categoryId || !shootDate || !shootTime} />
       <Text style={s.section}>MY SHOOT JOURNEY</Text>
@@ -462,6 +484,6 @@ const s = StyleSheet.create({
  messageText:{color:C.navy,fontSize:12,lineHeight:18},ownText:{color:C.white,fontSize:12,lineHeight:18},messageTime:{color:C.muted,fontSize:9,marginTop:5},
  hero:{backgroundColor:C.navy,padding:22,borderRadius:17,marginTop:5},heroLabel:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5},coins:{color:C.white,fontSize:39,fontWeight:"800",marginTop:7},
  heroCopy:{color:"#D9DFE8",fontSize:11,lineHeight:17,marginTop:5},rowCard:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:12,padding:13,marginBottom:8,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
- grow:{flex:1},receipt:{backgroundColor:"#EEF4EF",padding:11,borderRadius:9,marginTop:10},receiptTitle:{color:"#245B38",fontSize:10,fontWeight:"900",letterSpacing:1},changeNotice:{backgroundColor:"#F1EADB",padding:9,borderRadius:8,marginTop:9},changeActions:{marginTop:8,gap:5},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
+ grow:{flex:1},slotGrid:{flexDirection:"row",flexWrap:"wrap",gap:8,marginTop:10},slot:{backgroundColor:C.white,borderColor:C.border,borderWidth:1,borderRadius:9,padding:10,minWidth:82,alignItems:"center"},slotSelected:{borderColor:C.gold,borderWidth:2},slotText:{color:C.navy,fontSize:12,fontWeight:"900"},slotCapacity:{color:C.muted,fontSize:9,marginTop:3},receipt:{backgroundColor:"#EEF4EF",padding:11,borderRadius:9,marginTop:10},receiptTitle:{color:"#245B38",fontSize:10,fontWeight:"900",letterSpacing:1},changeNotice:{backgroundColor:"#F1EADB",padding:9,borderRadius:8,marginTop:9},changeActions:{marginTop:8,gap:5},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
  center:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:C.canvas,padding:24},loading:{paddingVertical:14,alignItems:"center"}
 });
