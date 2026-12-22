@@ -246,6 +246,17 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     }
   };
 
+  const toggleBookingAddOn = (id: string) => {
+    setSelectedAddOnIds(current => {
+      if (current.includes(id)) return current.filter(item => item !== id);
+      if (current.length >= 10) { setNotice("Choose no more than 10 booking extras."); return current; }
+      setNotice("");
+      return [...current, id];
+    });
+    setAvailableSlots([]);
+    setSelectedSlotStart("");
+  };
+
   const requestBooking = async () => {
     if (!supabase || !categoryId) return;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(shootDate) || !selectedSlotStart) { setNotice("Check availability and select an available studio time first."); return; }
@@ -255,7 +266,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     const result = await supabase.rpc("request_studio_booking", { p_category_id: categoryId, p_starts_at: startsAt.toISOString(), p_notes: bookingNotes.trim() || null, p_add_on_ids: selectedAddOnIds });
     setBusy(false);
     if (result.error) setNotice(result.error.message);
-    else { setBookingNotes(""); setNotice("Booking request sent. Your date is not confirmed until the studio accepts it."); await loadBookings(); }
+    else { setBookingNotes(""); setSelectedAddOnIds([]); setAvailableSlots([]); setSelectedSlotStart(""); setNotice("Booking request sent. Your date is not confirmed until the studio accepts it."); await loadBookings(); }
   };
 
   const savePreparation = async (next: Checklist, notes = styleNotes) => {
@@ -477,7 +488,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       <Text style={s.section}>OPTIONAL EXTRAS</Text>
       {addOns.length ? addOns.map(extra => {
         const selected = selectedAddOnIds.includes(extra.id);
-        return <Pressable key={extra.id} onPress={() => { setSelectedAddOnIds(ids => selected ? ids.filter(id => id !== extra.id) : [...ids, extra.id]); setAvailableSlots([]); setSelectedSlotStart(""); }} style={[s.card, selected && s.selected]}>
+        return <Pressable key={extra.id} onPress={() => toggleBookingAddOn(extra.id)} style={[s.card, selected && s.selected]}>
           <View style={s.row}><Text style={s.cardTitle}>{selected ? "✓ " : "＋ "}{extra.name}</Text><Text style={s.price}>{money(Number(extra.price_kobo))}</Text></View>
           {!!extra.description && <Text style={s.copy}>{extra.description}</Text>}
           <Text style={s.small}>Additional deposit {money(Number(extra.deposit_kobo))}{extra.extra_duration_minutes ? " · +" + extra.extra_duration_minutes + " minutes" : ""}</Text>
