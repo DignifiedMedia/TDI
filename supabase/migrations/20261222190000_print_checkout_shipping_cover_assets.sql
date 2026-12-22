@@ -297,3 +297,131 @@ for delete to authenticated using (
       and sm.role in ('owner','manager','editor')
   )
 );
+
+
+-- Home-delivery pricing is configured by studio managers and snapshotted on each order.
+alter table public.studio_print_orders
+  add column if not exists delivery_fee_kobo bigint not null default 0;
+alter table public.studio_print_orders
+  drop constraint if exists studio_print_orders_delivery_fee_check;
+alter table public.studio_print_orders
+  add constraint studio_print_orders_delivery_fee_check
+  check (delivery_fee_kobo >= 0);
+
+create table if not exists public.studio_print_shipping_settings (
+  id boolean primary key default true check (id),
+  delivery_enabled boolean not null default false,
+  delivery_fee_kobo bigint not null default 0 check (delivery_fee_kobo >= 0),
+  updated_by uuid references public.profiles(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+insert into public.studio_print_shipping_settings(id,delivery_enabled,delivery_fee_kobo)
+values (true,false,0)
+on conflict (id) do nothing;
+alter table public.studio_print_shipping_settings enable row level security;
+drop policy if exists studio_print_shipping_settings_read on public.studio_print_shipping_settings;
+create policy studio_print_shipping_settings_read on public.studio_print_shipping_settings
+for select to authenticated using (true);
+drop policy if exists studio_print_shipping_settings_manager_update on public.studio_print_shipping_settings;
+create policy studio_print_shipping_settings_manager_update on public.studio_print_shipping_settings
+for update to authenticated
+using (exists (
+  select 1 from public.staff_memberships sm
+  where sm.user_id = (select auth.uid()) and sm.brand = 'studio' and sm.role in ('owner','manager')
+))
+with check (exists (
+  select 1 from public.staff_memberships sm
+  where sm.user_id = (select auth.uid()) and sm.brand = 'studio' and sm.role in ('owner','manager')
+));
+grant select,update on public.studio_print_shipping_settings to authenticated;
+
+-- Override the earlier print request RPC so the active, manager-set delivery fee is
+-- calculated and stored in the same transaction as the order and its line items.
+create or replace function public.create_studio_print_order(
+  p_gallery_id uuid,
+  p_items jsonb,
+  p_delivery_method text default 'collection',
+  p_delivery_address text default null,
+  p_customer_note text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  actor uuid := auth.uid();
+  order_id uuid;
+  item jsonb;
+  product public.studio_print_products%rowtype;
+  photo_id uuid;
+  photo_count integer;
+  quantity integer;
+  total bigint := 0;
+  delivery_fee bigint := 0;
+  delivery_active boolean := false;
+begin
+  if actor is null then raise exception 'Authentication required'; end if;
+  if p_delivery_method not in ('collection','delivery') then raise exception 'Invalid delivery method'; end if;
+  if p_delivery_method = 'delivery' then
+    if length(btrim(coalesce(p_delivery_address,''))) < 8 then
+      raise exception 'A valid delivery address is required';
+    end if;
+    select s.delivery_fee_kobo,s.delivery_enabled into delivery_fee,delivery_active
+    from public.studio_print_shipping_settings s where s.id = true;
+    if not found or not delivery_active then
+      raise exception 'Home delivery is not currently available';
+    end if;
+  end if;
+  if jsonb_typeof(p_items) <> 'array' or jsonb_array_length(p_items) = 0 or jsonb_array_length(p_items) > 8 then
+    raise exception 'Select one to eight print product lines';
+  end if;
+  if not exists(
+    select 1 from public.galleries g
+    where g.id = p_gallery_id and g.client_id = actor and g.delivered_at is not null
+  ) then
+    raise exception 'Delivered gallery not found for this account';
+  end if;
+
+  for item in select value from jsonb_array_elements(p_items)
+  loop
+    select * into product from public.studio_print_products
+    where id = (item->>'product_id')::uuid and is_active = true;
+    if not found then raise exception 'A selected print product is unavailable'; end if;
+    if jsonb_typeof(item->'photo_ids') <> 'array' then raise exception 'Photo selections are invalid'; end if;
+    photo_count := jsonb_array_length(item->'photo_ids');
+    quantity := greatest(1,least(20,coalesce((item->>'quantity')::integer,1)));
+    if photo_count < 1 or photo_count > product.max_photos then raise exception 'Selected photo count is outside the product limit'; end if;
+    for photo_id in select value::uuid from jsonb_array_elements_text(item->'photo_ids')
+    loop
+      if not exists(select 1 from public.photos p where p.id = photo_id and p.gallery_id = p_gallery_id) then
+        raise exception 'A selected photo does not belong to this gallery';
+      end if;
+    end loop;
+    total := total + product.price_kobo * quantity;
+  end loop;
+
+  total := total + delivery_fee;
+  if total <= 0 then raise exception 'Invalid print order total'; end if;
+  insert into public.studio_print_orders(
+    user_id,gallery_id,total_kobo,delivery_method,delivery_address,customer_note,delivery_fee_kobo
+  ) values (
+    actor,p_gallery_id,total,p_delivery_method,nullif(btrim(p_delivery_address),''),
+    nullif(btrim(p_customer_note),''),delivery_fee
+  ) returning id into order_id;
+
+  for item in select value from jsonb_array_elements(p_items)
+  loop
+    select * into product from public.studio_print_products where id = (item->>'product_id')::uuid;
+    quantity := greatest(1,least(20,coalesce((item->>'quantity')::integer,1)));
+    for photo_id in select value::uuid from jsonb_array_elements_text(item->'photo_ids')
+    loop
+      insert into public.studio_print_order_items(order_id,product_id,photo_id,quantity,unit_price_kobo)
+      values(order_id,product.id,photo_id,quantity,product.price_kobo);
+    end loop;
+  end loop;
+  return order_id;
+end;
+$$;
+revoke all on function public.create_studio_print_order(uuid,jsonb,text,text,text) from public;
+grant execute on function public.create_studio_print_order(uuid,jsonb,text,text,text) to authenticated;
