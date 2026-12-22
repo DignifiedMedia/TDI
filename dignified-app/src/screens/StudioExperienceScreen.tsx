@@ -9,7 +9,7 @@ type Category = { id: string; name: string; description: string | null; price_ko
 type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; category?: { name: string } | null };
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };\ntype BookingReceipt = { id: string; booking_id: string; amount_kobo: number; provider_reference: string | null; verified_at: string | null };\ntype AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: number };
 type Gallery = { id: string; title: string; delivered_at: string | null };
-type Photo = { id: string; preview_url?: string | null; created_at: string };
+type Photo = { id: string; preview_url?: string | null; created_at: string };\ntype Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
 type Message = { id: string; sender_id: string | null; body: string | null; created_at: string };
 const C = theme.colors;
@@ -43,7 +43,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [activeGallery, setActiveGallery] = useState<Gallery | null>(null);
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
-  const [printSelection, setPrintSelection] = useState<string[]>([]);
+  const [printSelection, setPrintSelection] = useState<string[]>([]);\n  const [corrections, setCorrections] = useState<Correction[]>([]);\n  const [correctionPhotoId, setCorrectionPhotoId] = useState("");\n  const [correctionType, setCorrectionType] = useState<"retouch" | "crop" | "colour" | "remove_object" | "other">("retouch");\n  const [correctionInstructions, setCorrectionInstructions] = useState("");
   const [printProducts, setPrintProducts] = useState<any[]>([]);
   const [coinBalance, setCoinBalance] = useState(0);
   const [coinHistory, setCoinHistory] = useState<any[]>([]);
@@ -245,7 +245,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     }
   };
 
-  const unlockOriginal = async (photoId: string) => {
+  const submitCorrection = async () => {\n    if (!supabase || !activeGallery || !correctionPhotoId) return;\n    if (correctionInstructions.trim().length < 10) { setNotice("Describe the requested correction in at least 10 characters."); return; }\n    setBusy(true); setNotice("");\n    const result = await supabase.rpc("request_gallery_correction", { p_gallery_id: activeGallery.id, p_photo_id: correctionPhotoId, p_request_type: correctionType, p_instructions: correctionInstructions.trim() });\n    setBusy(false);\n    if (result.error) { setNotice(result.error.message); return; }\n    setCorrectionPhotoId(""); setCorrectionInstructions("");\n    setNotice("Your correction request has been sent to the studio.");\n    const refreshed = await supabase.from("gallery_correction_requests").select("id,photo_id,request_type,instructions,status,created_at").eq("gallery_id", activeGallery.id).order("created_at", { ascending: false }).limit(30);\n    if (!refreshed.error) setCorrections((refreshed.data || []) as Correction[]);\n  };\n\n  const unlockOriginal = async (photoId: string) => {
     if (!supabase) return;
     setBusy(true); setNotice("");
     const result = await supabase.functions.invoke("coin-redownload", { body: { photo_id: photoId } });
@@ -424,7 +424,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         <View style={s.grid}>{photos.map(photo => <View key={photo.id} style={s.photoCard}>
           {photo.preview_url ? <Image source={{ uri: photo.preview_url }} style={s.photo} resizeMode="cover" /> : <View style={[s.photo,s.photoBlank]}><Text style={s.small}>Preview unavailable</Text></View>}
           <View style={s.row}><Pressable onPress={() => void toggleSelection(photo.id,"favorite")}><Text style={s.photoAction}>{favorites.includes(photo.id) ? "♥ Saved" : "♡ Save"}</Text></Pressable><Pressable onPress={() => void toggleSelection(photo.id,"print")}><Text style={s.photoAction}>{printSelection.includes(photo.id) ? "✓ Print" : "＋ Print"}</Text></Pressable></View>
-          <Pressable onPress={() => void unlockOriginal(photo.id)}><Text style={s.link}>Unlock original with coins</Text></Pressable>
+          <Pressable onPress={() => void unlockOriginal(photo.id)}><Text style={s.link}>Unlock original with coins</Text></Pressable>\n          <Pressable onPress={() => { setCorrectionPhotoId(photo.id); setCorrectionInstructions(""); }}><Text style={s.link}>Request a correction</Text></Pressable>
         </View>)}</View>
         <Button label="Request prints for selected photos" onPress={requestPrint} disabled={!printSelection.length} />
       </>}
