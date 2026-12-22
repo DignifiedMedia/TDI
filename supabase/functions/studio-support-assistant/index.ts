@@ -120,6 +120,11 @@ Deno.serve(async (req: Request) => {
       return reply({ status: "unavailable", message: "The assistant could not prepare a reply. Your message is still with the studio." }, 503);
     }
 
+    const { data: latestConversation, error: latestConversationError } = await admin.from("conversations")
+      .select("human_handoff").eq("id",conversationId).eq("client_id",user.id).eq("brand","studio").maybeSingle();
+    if (latestConversationError || !latestConversation) return reply({ error: "Studio conversation is no longer available" },404);
+    if (latestConversation.human_handoff) return reply({ status: "human_handoff" });
+
     const safeAnswer = answer.trim().slice(0, 3000);
     const { data: saved, error: saveError } = await admin.from("messages").insert({
       conversation_id: conversationId,
