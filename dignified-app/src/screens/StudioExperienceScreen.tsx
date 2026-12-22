@@ -662,7 +662,7 @@ const s = StyleSheet.create({
  page:{flex:1,backgroundColor:C.canvas},body:{padding:20,paddingBottom:48},header:{marginBottom:18},back:{color:C.gold,fontSize:11,fontWeight:"900",letterSpacing:1.5,marginBottom:14},
  eyebrow:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.8},heading:{color:C.navy,fontSize:30,lineHeight:36,fontWeight:"700",marginTop:8},
  sub:{color:C.muted,fontSize:13,lineHeight:20,marginTop:7},section:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5,marginTop:23,marginBottom:10},
- card:{backgroundColor:C.white,borderRadius:15,borderWidth:1,borderColor:C.border,padding:16,marginBottom:11},selected:{borderColor:C.gold,borderWidth:2},
+ card:{backgroundColor:C.white,borderRadius:15,borderWidth:1,borderColor:C.border,padding:16,marginBottom:11},addOnSummary:{marginTop:8,padding:10,backgroundColor:C.ash,borderRadius:9},selected:{borderColor:C.gold,borderWidth:2},
  cardTitle:{color:C.navy,fontSize:14,fontWeight:"800"},copy:{color:C.muted,fontSize:12,lineHeight:18,marginTop:7},small:{color:C.muted,fontSize:10,lineHeight:15,marginTop:7},
  price:{color:C.navy,fontSize:13,fontWeight:"900"},row:{flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
  input:{borderWidth:1,borderColor:C.border,backgroundColor:C.white,borderRadius:10,color:C.navy,paddingHorizontal:13,paddingVertical:12,marginTop:9,fontSize:13},
