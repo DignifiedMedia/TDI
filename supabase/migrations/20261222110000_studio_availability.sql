@@ -169,3 +169,86 @@ comment on table public.studio_availability_rules is
   'Manager-configured weekly Dignified Media opening hours and appointment capacity in Africa/Lagos time. No hours are assumed until configured.';
 comment on table public.studio_blackout_windows is
   'Manager-managed studio closures and unavailable periods, evaluated by booking and availability RPCs.';
+
+-- Revalidate reschedules against the same configured hours, blackouts and capacity.
+create or replace function public.review_studio_booking_change(
+  p_request_id uuid,
+  p_decision text,
+  p_staff_note text default null
+) returns boolean
+language plpgsql security definer set search_path=''
+as $$
+declare
+  actor uuid:=auth.uid();
+  change public.booking_change_requests%rowtype;
+  booking public.bookings%rowtype;
+  rule public.studio_availability_rules%rowtype;
+  duration_mins integer;
+  next_end timestamptz;
+  local_start timestamp;
+  local_date date;
+  local_time time;
+  offset_seconds numeric;
+  used_capacity integer;
+begin
+  if actor is null or not exists(select 1 from public.staff_memberships sm
+    where sm.user_id=actor and sm.brand='studio' and sm.role in ('owner','manager')) then
+    raise exception 'Studio manager permission required';
+  end if;
+  if p_decision not in ('approved','rejected') then raise exception 'Decision must be approved or rejected'; end if;
+  if p_staff_note is not null and char_length(p_staff_note)>1000 then raise exception 'Staff note is too long'; end if;
+  select * into change from public.booking_change_requests where id=p_request_id and status='pending' for update;
+  if not found then raise exception 'Pending change request not found'; end if;
+  select * into booking from public.bookings where id=change.booking_id and brand='studio' for update;
+  if not found then raise exception 'Booking not found'; end if;
+
+  if p_decision='approved' then
+    if booking.status not in ('requested','confirmed') or booking.starts_at<=now() then
+      raise exception 'Booking is no longer eligible for a change';
+    end if;
+    if change.request_type='cancellation' then
+      update public.bookings set status='cancelled' where id=booking.id;
+    else
+      select coalesce(sc.duration_minutes,extract(epoch from (booking.ends_at-booking.starts_at))/60)::integer
+        into duration_mins from public.session_categories sc where sc.id=booking.category_id;
+      if duration_mins is null then duration_mins:=greatest(1,extract(epoch from (booking.ends_at-booking.starts_at))/60)::integer; end if;
+      local_start:=change.proposed_starts_at at time zone 'Africa/Lagos';
+      local_date:=local_start::date;
+      local_time:=local_start::time;
+      select * into rule from public.studio_availability_rules
+        where weekday=extract(dow from local_date)::smallint and is_active=true for update;
+      if not found then raise exception 'Studio availability is not configured for the requested day'; end if;
+      offset_seconds:=extract(epoch from (local_time-rule.opens_at));
+      if local_time<rule.opens_at or local_time>=rule.closes_at or offset_seconds<0
+        or mod(offset_seconds,rule.slot_interval_minutes*60)<>0 then
+        raise exception 'The requested time is outside the studio booking schedule';
+      end if;
+      next_end:=change.proposed_starts_at+make_interval(mins=>duration_mins);
+      if (next_end at time zone 'Africa/Lagos')::time>rule.closes_at then
+        raise exception 'This package would finish after studio closing time';
+      end if;
+      if exists(select 1 from public.studio_blackout_windows bw
+        where tstzrange(bw.starts_at,bw.ends_at,'[)') && tstzrange(change.proposed_starts_at,next_end,'[)')) then
+        raise exception 'The studio is unavailable at the requested time';
+      end if;
+      select count(*)::integer into used_capacity from public.bookings other
+        where other.id<>booking.id and other.brand='studio'
+          and other.status in ('requested','confirmed','shot','editing')
+          and tstzrange(other.starts_at,other.ends_at,'[)') && tstzrange(change.proposed_starts_at,next_end,'[)');
+      if used_capacity>=rule.capacity then raise exception 'The requested time slot is no longer available'; end if;
+      if booking.assigned_photographer is not null and exists(
+        select 1 from public.bookings other where other.id<>booking.id
+          and other.assigned_photographer=booking.assigned_photographer
+          and other.status in ('confirmed','shot','editing')
+          and tstzrange(other.starts_at,other.ends_at,'[)') && tstzrange(change.proposed_starts_at,next_end,'[)')
+      ) then raise exception 'The assigned photographer is not available at the requested time'; end if;
+      update public.bookings set starts_at=change.proposed_starts_at,ends_at=next_end where id=booking.id;
+    end if;
+  end if;
+  update public.booking_change_requests set status=p_decision,staff_note=nullif(btrim(p_staff_note),''),
+    reviewed_by=actor,reviewed_at=now() where id=change.id;
+  return true;
+end;
+$$;
+revoke all on function public.review_studio_booking_change(uuid,text,text) from public;
+grant execute on function public.review_studio_booking_change(uuid,text,text) to authenticated;
