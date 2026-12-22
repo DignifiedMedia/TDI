@@ -1,6 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
-const cors = { "Access-Control-Allow-Origin": "application/json", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retention-secret", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-retention-secret", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
 const day = 86400000;
 const isoDate = (d: Date) => d.toISOString().slice(0, 10);
@@ -24,9 +24,9 @@ Deno.serve(async (req: Request) => {
   async function enqueue(item: { user_id: string; notification_type: string; title: string; body: string; dedupe_key: string; action_path?: string }) {
     const { error } = await db.from("studio_notifications").upsert({
       ...item, scheduled_for: now.toISOString()
-    }, { onConflict: "dedupe_key", ignoreDuplicates: true });
-    if (error) failures.push(error.message);
-    else created++;
+    });
+    if (error && error.code !== "23505") failures.push(error.message);
+    else if (!error) created++;
   }
 
   const { data: prefs, error: prefsError } = await db.from("studio_notification_preferences")
@@ -36,7 +36,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: bookings, error: bookingError } = await db.from("bookings")
     .select("id,client_id,starts_at,status").eq("brand", "studio")
-    .in("status", ["confirmed"]).gte("starts_at", new Date(now.getTime() + 23 * 3600000).toISOString())
+    .in("status", ["confirmed"]).gte("starts_at", now.toISOString())
     .lte("starts_at", new Date(now.getTime() + 25 * 3600000).toISOString()).limit(500);
   if (bookingError) failures.push(bookingError.message);
   for (const b of bookings ?? []) {
