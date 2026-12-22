@@ -98,8 +98,10 @@ export default function OperationsPage() {
     }
     setAuthorised(true);
     setStaffRole(membership.role);
-    const [b, a, o, p, changes, hours, extras] = await Promise.all([
-      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
+    const nowIso = new Date().toISOString();
+    const [bUpcoming, bRecent, a, o, p, changes, hours, extras] = await Promise.all([
+      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").gte("starts_at", nowIso).order("starts_at", { ascending: true }).limit(300),
+      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").lt("starts_at", nowIso).order("starts_at", { ascending: false }).limit(50),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note,tracking_reference,fulfillment_note,fulfilled_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
@@ -107,12 +109,13 @@ export default function OperationsPage() {
       supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday"),
       supabase.from("studio_add_ons").select("id,name,description,price_kobo,deposit_kobo,extra_duration_minutes,is_active").order("name")
     ]);
-    if (b.error) setNotice(b.error.message); else setBookings((b.data || []) as unknown as Booking[]);
+    if (bUpcoming.error || bRecent.error) setNotice(bUpcoming.error?.message || bRecent.error?.message || "Bookings could not be loaded.");
+    else setBookings([...((bRecent.data || []) as unknown as Booking[]), ...((bUpcoming.data || []) as unknown as Booking[])].sort((left,right)=>new Date(left.starts_at).getTime()-new Date(right.starts_at).getTime()));
     if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
     if (o.error) setNotice(o.error.message); else setOrders((o.data || []) as PrintOrder[]);
     if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);
     const photographerResult = await supabase.from("staff_memberships").select("user_id,role").eq("brand","studio").in("role",["photographer","owner","manager"]).order("role");
-    if (photographerResult.error) setNotice(photographerResult.error.message); else setPhotographers((photographerResult.data || []) as Photographer[]);
+    if (photographerResult.error) setNotice(photographerResult.error.message); else setPhotographers(Array.from(new Map(((photographerResult.data || []) as Photographer[]).map(person=>[person.user_id,person])).values()));
     if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
     if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
     if (extras.error) setNotice(extras.error.message); else setStudioAddOns((extras.data || []) as StudioAddOn[]);
