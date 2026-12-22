@@ -12,7 +12,8 @@ type BookingReceipt = { id: string; booking_id: string; amount_kobo: number; pro
 type AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: number };
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };
-type Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };\ntype PrintOrder = { id: string; status: string; total_kobo: number; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; created_at: string };
+type Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };
+type PrintOrder = { id: string; status: string; total_kobo: number; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
 type Message = { id: string; sender_id: string | null; body: string | null; created_at: string };
 const C = theme.colors;
@@ -52,7 +53,8 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [correctionPhotoId, setCorrectionPhotoId] = useState("");
   const [correctionType, setCorrectionType] = useState<"retouch" | "crop" | "colour" | "remove_object" | "other">("retouch");
   const [correctionInstructions, setCorrectionInstructions] = useState("");
-  const [printProducts, setPrintProducts] = useState<any[]>([]);\n  const [printOrders, setPrintOrders] = useState<PrintOrder[]>([]);
+  const [printProducts, setPrintProducts] = useState<any[]>([]);
+  const [printOrders, setPrintOrders] = useState<PrintOrder[]>([]);
   const [coinBalance, setCoinBalance] = useState(0);
   const [coinHistory, setCoinHistory] = useState<any[]>([]);
   const [archiveRequests, setArchiveRequests] = useState<any[]>([]);
@@ -109,14 +111,17 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("storage_plans").select("id,name,description,price_kobo,billing_interval_days,storage_limit_bytes,retention_days").eq("is_active", true).order("price_kobo"),
       supabase.from("storage_subscriptions").select("id,status,ends_at,plan:storage_plans(name,storage_limit_bytes,retention_days)").eq("user_id", user.id).order("ends_at", { ascending: false }).limit(5),
-      supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category"),\n      supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20)
+      supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category"),
+      supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20)
     ]);
     if (!wallet.error) setCoinBalance(wallet.data?.balance || 0);
     if (!ledger.error) setCoinHistory(ledger.data || []);
     if (!archives.error) setArchiveRequests(archives.data || []);
     if (!storage.error) setPlans(storage.data || []);
     if (!subs.error) setSubscriptions(subs.data || []);
-    if (!covers.error) setTemplates(covers.data || []);\n    const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);\n    if (!printResult.error) setPrintOrders((printResult.data || []) as PrintOrder[]);
+    if (!covers.error) setTemplates(covers.data || []);
+    const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
+    if (!printResult.error) setPrintOrders((printResult.data || []) as PrintOrder[]);
   }, [supabase, user]);
 
   const loadChat = useCallback(async () => {
