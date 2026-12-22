@@ -368,8 +368,8 @@ begin
   end if;
   update public.studio_voucher_redemptions
     set status='released' where user_id=actor and status='reserved' and reserved_until<=now();
-  select * into voucher from public.studio_vouchers
-    where code=upper(btrim(p_code)) for update;
+  select * into voucher from public.studio_vouchers v
+    where v.code=upper(btrim(p_code)) for update;
   if not found or not voucher.is_active then raise exception 'Voucher not found or inactive'; end if;
   if voucher.starts_at>now() then raise exception 'This voucher is not active yet'; end if;
   if voucher.expires_at is not null and voucher.expires_at<=now() then raise exception 'This voucher has expired'; end if;
