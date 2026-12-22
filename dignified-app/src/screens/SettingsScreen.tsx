@@ -159,7 +159,7 @@ export function SettingsScreen({ onBack }: Props) {
     const supabase=getSupabaseClient();setBusy(true);
     try {
       if(modal.field==="occasion") {
-        if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(endValue.trim())||Number.isNaN(Date.parse(`${endValue.trim()}T12:00:00Z`))||new Date(`${endValue.trim()}T12:00:00Z`).toISOString().slice(0,10)!==endValue.trim()) throw new Error("Enter the occasion date as YYYY-MM-DD.");
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(endValue.trim())||Number.isNaN(Date.parse(`${endValue.trim()}T12:00:00Z`))||new Date(`${endValue.trim()}T12:00:00Z`).toISOString().slice(0,10)!==endValue.trim()) throw new Error("Enter the occasion date as YYYY-MM-DD.");
         if(!user) throw new Error("Sign in to save an occasion reminder.");
         const {error}=await supabase.from("studio_occasion_reminders").insert({user_id:user.id,occasion_type:"other",title:value.trim(),occasion_date:endValue.trim(),repeat_annually:true,reminder_days_before:7});
         if(error) throw error;
