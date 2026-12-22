@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { QRCodeSVG } from "qrcode.react";
 
-type Booking = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; client_id: string; assigned_photographer_id?: string | null; category?: { name: string } | null };
+type Booking = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number; discount_kobo?: number; notes: string | null; client_id: string; assigned_photographer_id?: string | null; category?: { name: string } | null };
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
 type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
 type CorrectionRequest = { id: string; photo_id: string; client_id: string; request_type: string; instructions: string; status: string; created_at: string };
@@ -89,7 +89,7 @@ export default function OperationsPage() {
     setAuthorised(true);
     setStaffRole(membership.role);
     const [b, a, o, p, changes, hours] = await Promise.all([
-      supabase.from("bookings").select("id,starts_at,status,total_kobo,deposit_due_kobo,notes,client_id,assigned_photographer_id,category:session_categories(name)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
+      supabase.from("bookings").select("id,starts_at,status,total_kobo,deposit_due_kobo,discount_kobo,notes,client_id,assigned_photographer_id,category:session_categories(name)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note,tracking_reference,fulfillment_note,fulfilled_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
@@ -404,7 +404,7 @@ export default function OperationsPage() {
     <section style={main}><p style={{ color: "#92743C", letterSpacing: 2, fontSize: 11 }}>DIGNIFIED MEDIA · OPERATIONS</p><h1 style={{ fontFamily: "Georgia,serif", fontWeight: 400, color: "#101D35" }}>Client studio workflow</h1>
       {!!notice && <p style={noticeStyle}>{notice}</p>}
       <section style={card}><h2>Booking requests & shoot journey</h2>{bookings.length ? bookings.map(item => <article key={item.id} style={row}>
-        <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}
+        <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}{Number(item.discount_kobo || 0) > 0 ? " · voucher saved " + money(Number(item.discount_kobo)) : ""}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}
           <p style={muted}>Photographer: {item.assigned_photographer_id || "Unassigned"}</p>
           <select style={field} value={item.assigned_photographer_id || ""} onChange={event => void assignPhotographer(item.id,event.target.value)} disabled={busy || !["owner","manager"].includes(staffRole)}>
             <option value="">Unassigned</option>{photographers.map(person => <option key={person.user_id} value={person.user_id}>{person.user_id} · {person.role}</option>)}
