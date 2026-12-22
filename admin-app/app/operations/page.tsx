@@ -19,6 +19,8 @@ type Voucher = { id: string; code: string; discount_type: "fixed" | "percent"; d
 type MembershipTier = { id: string; code: string; name: string; min_completed_sessions: number; coin_bonus_percent: number; benefits: string[]; sort_order: number };
 type ReferralAdminRow = { id: string; referrer_user_id: string; referred_user_id: string; status: string; referrer_reward_coins: number; referred_reward_coins: number; created_at: string; qualified_at: string | null };
 type VoucherRedemption = { id: string; voucher_code: string; user_id: string; status: string; discount_kobo: number; created_at: string; reserved_until: string };
+type SupportConversation = { id: string; client_id: string; human_handoff: boolean; created_at: string };
+type SupportMessage = { id: string; sender_id: string | null; sender_kind: "customer" | "staff" | "assistant" | "system"; body: string | null; created_at: string };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
 const printStatuses = ["submitted", "quoted", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
@@ -37,6 +39,10 @@ export default function OperationsPage() {
   const [password, setPassword] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [photographers, setPhotographers] = useState<Photographer[]>([]);
+  const [supportConversations, setSupportConversations] = useState<SupportConversation[]>([]);
+  const [activeSupportConversationId, setActiveSupportConversationId] = useState("");
+  const [supportMessages, setSupportMessages] = useState<SupportMessage[]>([]);
+  const [supportReplyDraft, setSupportReplyDraft] = useState("");
   const [studioAddOns, setStudioAddOns] = useState<StudioAddOn[]>([]);
   const [addOnName, setAddOnName] = useState("");
   const [addOnDescription, setAddOnDescription] = useState("");
@@ -119,6 +125,16 @@ export default function OperationsPage() {
     if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
     if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
     if (extras.error) setNotice(extras.error.message); else setStudioAddOns((extras.data || []) as StudioAddOn[]);
+    const supportResult = await supabase.from("conversations")
+      .select("id,client_id,human_handoff,created_at").eq("brand","studio")
+      .order("created_at",{ascending:false}).limit(100);
+    if (supportResult.error) setNotice(supportResult.error.message);
+    else {
+      const rows = (supportResult.data || []) as SupportConversation[];
+      setSupportConversations(rows);
+      setActiveSupportConversationId(current => rows.some(item=>item.id===current)
+        ? current : (rows.find(item=>item.human_handoff)?.id || rows[0]?.id || ""));
+    }
     const correctionResult = await supabase.from("gallery_correction_requests").select("id,photo_id,client_id,request_type,instructions,status,created_at").in("status",["submitted","in_review","needs_clarification"]).order("created_at",{ascending:true}).limit(100);
     if (correctionResult.error) setNotice(correctionResult.error.message); else setCorrectionRequests((correctionResult.data || []) as CorrectionRequest[]);
     const eventResult = await supabase.from("studio_event_galleries")
@@ -156,6 +172,24 @@ export default function OperationsPage() {
     return () => data.subscription.unsubscribe();
   }, [supabase]);
   useEffect(() => { if (user) void load(); else setChecked(true); }, [user, load]);
+
+  useEffect(() => {
+    if (!supabase || !user || !activeSupportConversationId) {
+      setSupportMessages([]);
+      return;
+    }
+    let active = true;
+    void supabase.from("messages")
+      .select("id,sender_id,sender_kind,body,created_at")
+      .eq("conversation_id",activeSupportConversationId)
+      .order("created_at",{ascending:true}).limit(100)
+      .then(({data,error}) => {
+        if (!active) return;
+        if (error) setNotice(error.message);
+        else setSupportMessages((data || []) as SupportMessage[]);
+      });
+    return () => { active = false; };
+  }, [supabase,user?.id,activeSupportConversationId]);
 
   const signIn = async () => {
     if (!supabase) return;
@@ -256,6 +290,42 @@ export default function OperationsPage() {
     }).eq("id", item.id);
     setBusy(false);
     if (error) setNotice(error.message); else { setNotice("Booking extra pricing updated. Existing bookings keep their original price snapshot."); await load(); }
+  };
+
+  const sendSupportReply = async () => {
+    if (!supabase || !user || !activeSupportConversationId || !supportReplyDraft.trim()) return;
+    const body = supportReplyDraft.trim();
+    if (body.length > 1800) { setNotice("Keep support replies under 1,800 characters."); return; }
+    setBusy(true);
+    const { error } = await supabase.from("messages").insert({
+      conversation_id: activeSupportConversationId,
+      sender_id: user.id,
+      sender_kind: "staff",
+      body
+    });
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else {
+      setSupportReplyDraft("");
+      const { data, error: refreshError } = await supabase.from("messages")
+        .select("id,sender_id,sender_kind,body,created_at")
+        .eq("conversation_id",activeSupportConversationId)
+        .order("created_at",{ascending:true}).limit(100);
+      if (refreshError) setNotice(refreshError.message);
+      else setSupportMessages((data || []) as SupportMessage[]);
+      setNotice("Your reply was sent to the customer.");
+      await load();
+    }
+  };
+
+  const resolveSupportHandoff = async (conversationId: string) => {
+    if (!supabase) return;
+    setBusy(true);
+    const { error } = await supabase.from("conversations").update({ human_handoff: false })
+      .eq("id",conversationId).eq("brand","studio");
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else { setNotice("Customer support handoff marked as resolved."); await load(); }
   };
 
   const reviewBookingChange = async (id: string, decision: "approved" | "rejected") => {
@@ -485,6 +555,43 @@ export default function OperationsPage() {
     <aside style={side}><a href="/" style={{ color: "#D7B66D", letterSpacing: 3, fontWeight: 900, textDecoration: "none" }}>DIGNIFIED</a><p style={{ color: "#B8C0CE", fontSize: 11 }}>STAFF WORKSPACE</p><a href="/" style={nav}>Overview</a><a href="/operations" style={navActive}>Studio operations</a><a href="/operations#event-galleries" style={nav}>QR event galleries</a><a href="/feed" style={nav}>Feed & publishing</a><a href="/settings" style={nav}>Settings</a></aside>
     <section style={main}><p style={{ color: "#92743C", letterSpacing: 2, fontSize: 11 }}>DIGNIFIED MEDIA · OPERATIONS</p><h1 style={{ fontFamily: "Georgia,serif", fontWeight: 400, color: "#101D35" }}>Client studio workflow</h1>
       {!!notice && <p style={noticeStyle}>{notice}</p>}
+      <section style={card} id="customer-support">
+        <h2>Customer support inbox</h2>
+        <p style={muted}>Reply to customer conversations, handle human handoffs and close a handoff when the issue is resolved. AI-generated messages are labelled in the conversation.</p>
+        <div style={{display:"grid",gridTemplateColumns:"minmax(220px,0.8fr) minmax(300px,1.4fr)",gap:16}}>
+          <div style={{maxHeight:520,overflowY:"auto"}}>
+            {supportConversations.length ? supportConversations.map(item=><button key={item.id}
+              onClick={()=>setActiveSupportConversationId(item.id)}
+              style={{display:"block",width:"100%",textAlign:"left",padding:12,marginBottom:7,borderRadius:9,border:activeSupportConversationId===item.id?"2px solid #D7B66D":"1px solid #E2E5EA",background:activeSupportConversationId===item.id?"#FBF7EF":"#fff",color:"#101D35",cursor:"pointer"}}>
+              <b>{item.human_handoff?"Needs human support":"Customer conversation"}</b>
+              <p style={muted}>Customer {item.client_id.slice(0,8)} · {new Date(item.created_at).toLocaleString("en-NG")}</p>
+              <small>{item.id.slice(0,12)}</small>
+            </button>) : <p style={muted}>No customer conversations yet.</p>}
+          </div>
+          <div>
+            {activeSupportConversationId ? <>
+              <p style={muted}>Conversation {activeSupportConversationId.slice(0,12)}</p>
+              {supportConversations.find(item=>item.id===activeSupportConversationId)?.human_handoff
+                ? <p style={{...noticeStyle,marginTop:0}}>Human handoff requested</p>
+                : null}
+              <div style={{display:"flex",flexDirection:"column",gap:8,maxHeight:350,overflowY:"auto",padding:6,background:"#F5F6F8",borderRadius:10}}>
+                {supportMessages.map(message=><div key={message.id} style={{alignSelf:message.sender_kind==="staff"?"flex-end":"flex-start",maxWidth:"92%",background:message.sender_kind==="assistant"?"#F1EADB":message.sender_kind==="staff"?"#101D35":"#fff",color:message.sender_kind==="staff"?"#fff":"#101D35",borderRadius:10,padding:10,border:"1px solid #E2E5EA"}}>
+                  <small style={{fontWeight:800,letterSpacing:.5,color:message.sender_kind==="staff"?"#D7B66D":"#92743C"}}>{message.sender_kind==="assistant"?"AI ASSISTANT":message.sender_kind==="staff"?"STUDIO TEAM":"CUSTOMER"}</small>
+                  <p style={{whiteSpace:"pre-wrap",margin:"5px 0 0",fontSize:13}}>{message.body}</p>
+                  <small style={{opacity:.7}}>{new Date(message.created_at).toLocaleString("en-NG")}</small>
+                </div>)}
+              </div>
+              <textarea style={{...field,width:"100%",minHeight:90,marginTop:10,boxSizing:"border-box"}} value={supportReplyDraft} onChange={event=>setSupportReplyDraft(event.target.value)} maxLength={1800} placeholder="Write a reply to the customer…" />
+              <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
+                <button style={button} onClick={()=>void sendSupportReply()} disabled={busy||!supportReplyDraft.trim()}>Send reply</button>
+                {supportConversations.find(item=>item.id===activeSupportConversationId)?.human_handoff
+                  ? <button style={{...button,background:"#E9EBEF"}} onClick={()=>void resolveSupportHandoff(activeSupportConversationId)} disabled={busy}>Mark handoff resolved</button>
+                  : null}
+              </div>
+            </> : <p style={muted}>Select a customer conversation to read and reply.</p>}
+          </div>
+        </div>
+      </section>
       <section style={card}><h2>Studio team calendar</h2>
         <p style={muted}>Agenda view for studio sessions. Filter by date range or photographer; time is shown in West Africa Time.</p>
         <div style={formRow}>
