@@ -28,7 +28,7 @@ create policy booking_change_client_read on public.booking_change_requests
 create policy booking_change_staff_read on public.booking_change_requests
   for select to authenticated using (
     exists(select 1 from public.staff_memberships sm where sm.user_id=auth.uid()
-      and sm.brand='studio' and sm.role in ('owner','manager','support_agent'))
+      and sm.brand='studio' and sm.role in ('owner','manager','photographer','editor','support_agent'))
   );
 create policy booking_change_staff_update on public.booking_change_requests
   for update to authenticated using (
