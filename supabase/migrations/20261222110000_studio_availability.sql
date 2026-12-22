@@ -78,8 +78,8 @@ begin
   day_open:=(p_date::timestamp+rule.opens_at) at time zone 'Africa/Lagos';
   day_close:=(p_date::timestamp+rule.closes_at) at time zone 'Africa/Lagos';
   for candidate in
-    select slot from generate_series(day_open,day_close-make_interval(mins=>duration_mins),
-      make_interval(mins=>rule.slot_interval_minutes)) as slot
+    select slot_start from generate_series(day_open,day_close-make_interval(mins=>duration_mins),
+      make_interval(mins=>rule.slot_interval_minutes)) as slots(slot_start)
   loop
     if candidate<=now() then continue; end if;
     if exists(select 1 from public.studio_blackout_windows bw
@@ -120,7 +120,7 @@ declare
   local_time time;
   ends_at timestamptz;
   used_capacity integer;
-  offset_minutes integer;
+  offset_seconds numeric;
 begin
   if actor is null then raise exception 'Authentication required'; end if;
   if p_starts_at is null or p_starts_at<=now() then raise exception 'Choose a future date and time'; end if;
@@ -139,8 +139,8 @@ begin
   if local_time<rule.opens_at or local_time>=rule.closes_at then
     raise exception 'The selected time is outside studio opening hours';
   end if;
-  offset_minutes:=extract(epoch from (local_time-rule.opens_at))/60;
-  if offset_minutes<0 or mod(offset_minutes,rule.slot_interval_minutes)<>0 then
+  offset_seconds:=extract(epoch from (local_time-rule.opens_at));
+  if offset_seconds<0 or mod(offset_seconds,rule.slot_interval_minutes*60)<>0 then
     raise exception 'Choose one of the available studio time slots';
   end if;
 
