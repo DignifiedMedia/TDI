@@ -92,11 +92,27 @@ Deno.serve(async (req: Request) => {
     const userIds = [...new Set(claimed.map((item: any) => item.user_id))];
     const [deviceResult, preferenceResult] = await Promise.all([
       db.from("studio_push_devices").select("id,user_id,expo_push_token").eq("enabled", true).in("user_id", userIds),
-      db.from("studio_notification_preferences").select("user_id,push_enabled").in("user_id", userIds)
+      db.from("studio_notification_preferences").select("user_id,push_enabled,message_updates,payment_updates,booking_reminders,gallery_updates,storage_renewal_reminders,occasion_reminders,marketing_messages").in("user_id", userIds)
     ]);
     if (deviceResult.error) failures.push(deviceResult.error.message);
     if (preferenceResult.error) failures.push(preferenceResult.error.message);
-    const enabledUsers = new Set((preferenceResult.data ?? []).filter((p: any) => p.push_enabled === true).map((p: any) => p.user_id));
+    const preferencesByUser = new Map((preferenceResult.data ?? []).map((p: any) => [p.user_id, p]));
+    const pushAllowed = (notification: any) => {
+      const preference = preferencesByUser.get(notification.user_id);
+      if (preference?.push_enabled !== true) return false;
+      switch (notification.notification_type) {
+        case "booking_reminder":
+        case "booking_update": return preference.booking_reminders !== false;
+        case "new_message": return preference.message_updates !== false;
+        case "payment_update": return preference.payment_updates !== false;
+        case "gallery_update": return preference.gallery_updates !== false;
+        case "storage_renewal":
+        case "storage_grace": return preference.storage_renewal_reminders !== false;
+        case "occasion_reminder": return preference.occasion_reminders === true;
+        case "studio_news": return preference.marketing_messages === true;
+        default: return false;
+      }
+    };
     const devicesByUser = new Map<string, any[]>();
     for (const device of deviceResult.data ?? []) {
       const current = devicesByUser.get(device.user_id) ?? [];
@@ -106,11 +122,12 @@ Deno.serve(async (req: Request) => {
 
     const pendingPushes: { notification: any; device: any }[] = [];
     for (const notification of claimed) {
-      const devices = enabledUsers.has(notification.user_id) ? (devicesByUser.get(notification.user_id) ?? []) : [];
+      const allowed = pushAllowed(notification);
+      const devices = allowed ? (devicesByUser.get(notification.user_id) ?? []) : [];
       if (!devices.length) {
         const { error } = await db.from("studio_notifications").update({
           push_status: "suppressed",
-          push_error: enabledUsers.has(notification.user_id) ? "No registered device" : "Push notifications are disabled"
+          push_error: allowed ? "No registered device" : "Push notifications or this notification category are disabled"
         }).eq("id", notification.notification_id).eq("push_status", "sending");
         if (error) failures.push(error.message);
         continue;
@@ -176,7 +193,7 @@ Deno.serve(async (req: Request) => {
     }
 
     for (const notification of claimed) {
-      if (!enabledUsers.has(notification.user_id) || !(devicesByUser.get(notification.user_id)?.length)) continue;
+      if (!pushAllowed(notification) || !(devicesByUser.get(notification.user_id)?.length)) continue;
       const state = ticketResults.get(notification.notification_id);
       const pushStatus = state?.ok ? "sent" : "failed";
       const { error } = await db.from("studio_notifications").update({
