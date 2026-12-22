@@ -57,6 +57,14 @@ alter table public.studio_print_orders
 create index if not exists studio_print_orders_payment_status_idx
   on public.studio_print_orders(payment_status,created_at desc);
 
+-- Staff may manage workflow/tracking fields but cannot promote an unpaid order
+-- by writing payment_status, payment_order_id, paid_at or payable totals.
+revoke update on public.studio_print_orders from authenticated;
+grant update(
+  status,tracking_reference,fulfillment_note,fulfilled_at,updated_by,
+  shipping_carrier,tracking_url,estimated_delivery_at,dispatched_at,updated_at
+) on public.studio_print_orders to authenticated;
+
 create or replace function public.guard_studio_print_order_fulfilment()
 returns trigger
 language plpgsql
