@@ -4,7 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 import { QRCodeSVG } from "qrcode.react";
 
-type Booking = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number; discount_kobo?: number; notes: string | null; client_id: string; assigned_photographer_id?: string | null; category?: { name: string } | null };
+type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; discount_kobo?: number; add_on_total_kobo?: number; add_on_duration_minutes?: number; notes: string | null; client_id: string; assigned_photographer_id?: string | null; category?: { name: string } | null; add_ons?: { add_on_name: string; price_kobo: number }[] };
+type StudioAddOn = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; extra_duration_minutes: number; is_active: boolean };
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
 type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
 type CorrectionRequest = { id: string; photo_id: string; client_id: string; request_type: string; instructions: string; status: string; created_at: string };
@@ -36,6 +37,15 @@ export default function OperationsPage() {
   const [password, setPassword] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [photographers, setPhotographers] = useState<Photographer[]>([]);
+  const [studioAddOns, setStudioAddOns] = useState<StudioAddOn[]>([]);
+  const [addOnName, setAddOnName] = useState("");
+  const [addOnDescription, setAddOnDescription] = useState("");
+  const [addOnPrice, setAddOnPrice] = useState("");
+  const [addOnDeposit, setAddOnDeposit] = useState("0");
+  const [addOnDuration, setAddOnDuration] = useState("0");
+  const [calendarStart, setCalendarStart] = useState(() => { const d = new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); });
+  const [calendarEnd, setCalendarEnd] = useState(() => { const d = new Date(); d.setDate(d.getDate()+6); return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10); });
+  const [calendarPhotographer, setCalendarPhotographer] = useState("all");
   const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);
   const [correctionRequests, setCorrectionRequests] = useState<CorrectionRequest[]>([]);
   const [availabilityRules, setAvailabilityRules] = useState<AvailabilityRule[]>([]);
@@ -88,13 +98,14 @@ export default function OperationsPage() {
     }
     setAuthorised(true);
     setStaffRole(membership.role);
-    const [b, a, o, p, changes, hours] = await Promise.all([
-      supabase.from("bookings").select("id,starts_at,status,total_kobo,deposit_due_kobo,discount_kobo,notes,client_id,assigned_photographer_id,category:session_categories(name)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
+    const [b, a, o, p, changes, hours, extras] = await Promise.all([
+      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note,tracking_reference,fulfillment_note,fulfilled_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
       supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100),
-      supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday")
+      supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday"),
+      supabase.from("studio_add_ons").select("id,name,description,price_kobo,deposit_kobo,extra_duration_minutes,is_active").order("name")
     ]);
     if (b.error) setNotice(b.error.message); else setBookings((b.data || []) as unknown as Booking[]);
     if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
@@ -104,6 +115,7 @@ export default function OperationsPage() {
     if (photographerResult.error) setNotice(photographerResult.error.message); else setPhotographers((photographerResult.data || []) as Photographer[]);
     if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
     if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
+    if (extras.error) setNotice(extras.error.message); else setStudioAddOns((extras.data || []) as StudioAddOn[]);
     const correctionResult = await supabase.from("gallery_correction_requests").select("id,photo_id,client_id,request_type,instructions,status,created_at").in("status",["submitted","in_review","needs_clarification"]).order("created_at",{ascending:true}).limit(100);
     if (correctionResult.error) setNotice(correctionResult.error.message); else setCorrectionRequests((correctionResult.data || []) as CorrectionRequest[]);
     const eventResult = await supabase.from("studio_event_galleries")
@@ -183,6 +195,64 @@ export default function OperationsPage() {
     setBusy(false);
     if (error) setNotice(error.message);
     else { setNotice("Studio opening hours saved."); await load(); }
+  };
+
+  const createStudioAddOn = async () => {
+    if (!supabase || !user || !["owner","manager"].includes(staffRole)) return;
+    const price = Math.round(Number(addOnPrice) * 100);
+    const deposit = Math.round(Number(addOnDeposit) * 100);
+    const duration = Number(addOnDuration);
+    if (addOnName.trim().length < 2 || !Number.isSafeInteger(price) || price < 0 ||
+      !Number.isSafeInteger(deposit) || deposit < 0 || deposit > price ||
+      !Number.isInteger(duration) || duration < 0 || duration > 240) {
+      setNotice("Check the add-on name, price, deposit and additional time. Deposit cannot exceed the add-on price.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_add_ons").insert({
+      name: addOnName.trim(), description: addOnDescription.trim() || null,
+      price_kobo: price, deposit_kobo: deposit, extra_duration_minutes: duration,
+      is_active: false, created_by: user.id
+    });
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else {
+      setAddOnName(""); setAddOnDescription(""); setAddOnPrice(""); setAddOnDeposit("0"); setAddOnDuration("0");
+      setNotice("Booking extra saved as inactive. Review the price and terms before activating it.");
+      await load();
+    }
+  };
+
+  const toggleStudioAddOn = async (item: StudioAddOn) => {
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
+    setBusy(true);
+    const { error } = await supabase.from("studio_add_ons").update({
+      is_active: !item.is_active, updated_at: new Date().toISOString()
+    }).eq("id", item.id);
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice("Booking extra status updated."); await load(); }
+  };
+
+  const editStudioAddOn = async (item: StudioAddOn) => {
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
+    const priceText = window.prompt("New price in NGN", String(item.price_kobo / 100));
+    if (priceText === null) return;
+    const depositText = window.prompt("Deposit contribution in NGN", String(item.deposit_kobo / 100));
+    if (depositText === null) return;
+    const durationText = window.prompt("Additional appointment minutes (0–240)", String(item.extra_duration_minutes));
+    if (durationText === null) return;
+    const price = Math.round(Number(priceText) * 100), deposit = Math.round(Number(depositText) * 100), duration = Number(durationText);
+    if (!Number.isSafeInteger(price) || price < 0 || !Number.isSafeInteger(deposit) || deposit < 0 || deposit > price ||
+      !Number.isInteger(duration) || duration < 0 || duration > 240) {
+      setNotice("The add-on price, deposit or duration is invalid.");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_add_ons").update({
+      price_kobo: price, deposit_kobo: deposit, extra_duration_minutes: duration, updated_at: new Date().toISOString()
+    }).eq("id", item.id);
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice("Booking extra pricing updated. Existing bookings keep their original price snapshot."); await load(); }
   };
 
   const reviewBookingChange = async (id: string, decision: "approved" | "rejected") => {
