@@ -217,7 +217,12 @@ export default function OperationsPage() {
     <section style={main}><p style={{ color: "#92743C", letterSpacing: 2, fontSize: 11 }}>DIGNIFIED MEDIA · OPERATIONS</p><h1 style={{ fontFamily: "Georgia,serif", fontWeight: 400, color: "#101D35" }}>Client studio workflow</h1>
       {!!notice && <p style={noticeStyle}>{notice}</p>}
       <section style={card}><h2>Booking requests & shoot journey</h2>{bookings.length ? bookings.map(item => <article key={item.id} style={row}>
-        <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}</div>
+        <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}
+          <p style={muted}>Photographer: {item.assigned_photographer_id || "Unassigned"}</p>
+          <select style={field} value={item.assigned_photographer_id || ""} onChange={event => void assignPhotographer(item.id,event.target.value)} disabled={busy || !["owner","manager"].includes(staffRole)}>
+            <option value="">Unassigned</option>{photographers.map(person => <option key={person.user_id} value={person.user_id}>{person.user_id} · {person.role}</option>)}
+          </select>
+        </div>
         <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
       </article>) : <p>No studio booking requests found.</p>}</section>
       <section style={card}><h2>Studio availability schedule</h2>
@@ -268,7 +273,11 @@ export default function OperationsPage() {
         {item.status === "pending_review" ? <button style={button} onClick={() => void quoteArchive(item.id)} disabled={busy}>Add quote</button> : null}
       </article>) : <p>No archive requests.</p>}</section>
       <section style={card}><h2>Print orders</h2>{orders.length ? orders.map(item => <article key={item.id} style={row}>
-        <div style={{ flex: 1 }}><b>{money(item.total_kobo)} · {item.status}</b><p style={muted}>{item.delivery_method} · {new Date(item.created_at).toLocaleDateString("en-NG")}</p><small>{item.customer_note || ""}</small></div>
+        <div style={{ flex: 1 }}><b>{money(item.total_kobo)} · {item.status}</b><p style={muted}>{item.delivery_method} · {new Date(item.created_at).toLocaleDateString("en-NG")}</p><small>{item.customer_note || ""}</small>
+          <p style={muted}>Tracking: {item.tracking_reference || "Not supplied"} · {item.fulfilled_at ? "Delivered " + new Date(item.fulfilled_at).toLocaleDateString("en-NG") : "Not delivered"}</p>
+          {item.fulfillment_note ? <p style={muted}>{item.fulfillment_note}</p> : null}
+          <button style={button} onClick={() => void updatePrintFulfilment(item)} disabled={busy}>Update fulfilment</button>
+        </div>
         <select style={field} value={item.status} onChange={event => void updatePrintStatus(item.id,event.target.value)} disabled={busy}>{printStatuses.map(status => <option key={status} value={status}>{status.replace(/_/g," ")}</option>)}</select>
       </article>) : <p>No print orders yet.</p>}</section>
       <section style={card}><h2>Print product catalogue</h2><p style={muted}>New products are saved inactive. Activate only after the studio confirms the real price and fulfilment terms.</p>
