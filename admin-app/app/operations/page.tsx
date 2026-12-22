@@ -65,6 +65,8 @@ export default function OperationsPage() {
   const [orders, setOrders] = useState<PrintOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [coverTemplates, setCoverTemplates] = useState<CoverTemplate[]>([]);
+  const [shippingEnabled, setShippingEnabled] = useState(false);
+  const [shippingFee, setShippingFee] = useState("0");
   const [productName, setProductName] = useState("");
   const [productPrice, setProductPrice] = useState("");
   const [productMax, setProductMax] = useState("10");
@@ -127,6 +129,13 @@ export default function OperationsPage() {
       .order("category");
     if (coverResult.error) setNotice(coverResult.error.message);
     else setCoverTemplates((coverResult.data || []) as CoverTemplate[]);
+    const shippingResult = await supabase.from("studio_print_shipping_settings")
+      .select("delivery_enabled,delivery_fee_kobo").eq("id",true).maybeSingle();
+    if (shippingResult.error) setNotice(shippingResult.error.message);
+    else if (shippingResult.data) {
+      setShippingEnabled(Boolean(shippingResult.data.delivery_enabled));
+      setShippingFee((Number(shippingResult.data.delivery_fee_kobo || 0) / 100).toString());
+    }
     const photographerResult = await supabase.from("staff_memberships").select("user_id,role").eq("brand","studio").in("role",["photographer","owner","manager"]).order("role");
     if (photographerResult.error) setNotice(photographerResult.error.message); else setPhotographers(Array.from(new Map(((photographerResult.data || []) as Photographer[]).map(person=>[person.user_id,person])).values()));
     if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
@@ -367,6 +376,25 @@ export default function OperationsPage() {
     setBusy(false);
     if (error) setNotice(error.message); else { setNotice("Archive quote saved."); await load(); }
   };
+  const savePrintShippingSettings = async () => {
+    if (!supabase || !user || !["owner","manager"].includes(staffRole)) return;
+    const fee = Math.round(Number(shippingFee) * 100);
+    if (!Number.isSafeInteger(fee) || fee < 0 || fee > 100000000) {
+      setNotice("Enter a valid delivery charge in NGN (zero is allowed).");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.from("studio_print_shipping_settings").update({
+      delivery_enabled:shippingEnabled,
+      delivery_fee_kobo:fee,
+      updated_by:user.id,
+      updated_at:new Date().toISOString()
+    }).eq("id",true);
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else { setNotice(shippingEnabled ? "Home delivery is enabled with the saved flat delivery fee." : "Home delivery is disabled. Customers can select studio collection."); await load(); }
+  };
+
   const createProduct = async () => {
     if (!supabase || !productName.trim()) return;
     const price = Math.round(Number(productPrice) * 100);
@@ -927,6 +955,20 @@ export default function OperationsPage() {
         <div style={formRow}><input style={field} value={productName} onChange={event => setProductName(event.target.value)} placeholder="Product name" /><input style={field} value={productPrice} onChange={event => setProductPrice(event.target.value)} placeholder="Price (NGN)" type="number" /><input style={field} value={productMax} onChange={event => setProductMax(event.target.value)} placeholder="Max photos" type="number" /><input style={field} value={productDays} onChange={event => setProductDays(event.target.value)} placeholder="Fulfilment days" type="number" /></div>
         <button style={button} onClick={() => void createProduct()} disabled={busy}>Save inactive product</button>
         {products.map(product => <article key={product.id} style={row}><div style={{ flex: 1 }}><b>{product.name} · {money(product.price_kobo)}</b><p style={muted}>{product.max_photos} photos · {product.fulfillment_days} days · {product.is_active ? "Active" : "Inactive"}</p></div><button style={button} onClick={() => void toggleProduct(product)} disabled={busy}>{product.is_active ? "Deactivate" : "Activate"}</button></article>)}
+      </section>
+      <section style={card}><h2>Print home delivery</h2>
+        <p style={muted}>Set one flat delivery charge for print orders. The database adds this fee to Paystack checkout; customers cannot override it. Enable delivery only when the studio can fulfil it.</p>
+        {["owner","manager"].includes(staffRole) ? <>
+          <div style={formRow}>
+            <input style={field} type="number" min="0" step="100" value={shippingFee} onChange={event=>setShippingFee(event.target.value)} placeholder="Delivery fee (NGN)" />
+            <select style={field} value={shippingEnabled ? "enabled" : "disabled"} onChange={event=>setShippingEnabled(event.target.value === "enabled")}>
+              <option value="disabled">Home delivery disabled</option>
+              <option value="enabled">Home delivery enabled</option>
+            </select>
+          </div>
+          <button style={button} onClick={()=>void savePrintShippingSettings()} disabled={busy}>Save delivery settings</button>
+        </> : <p style={muted}>Only studio owners and managers can enable delivery or change its fee.</p>}
+        <p style={muted}>Current setting: {shippingEnabled ? "Enabled" : "Disabled"} · {money(Math.round(Number(shippingFee || 0) * 100))}</p>
       </section>
       <section style={card}><h2>Downloadable cover artwork</h2>
         <p style={muted}>Upload approved studio artwork for the existing cover previews. Files are stored in a private bucket; customers receive short-lived download links only while a template is active. JPG, PNG, WebP and PDF files up to 25 MB are accepted.</p>
