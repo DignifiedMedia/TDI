@@ -7,6 +7,7 @@ import { useAuth } from "../auth/AuthProvider";
 type Mode = "booking" | "gallery" | "chat" | "profile";
 type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
 type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; category?: { name: string } | null };
+type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; status: string; staff_note: string | null };
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
@@ -25,6 +26,11 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [notice, setNotice] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);
+  const [rescheduleBookingId, setRescheduleBookingId] = useState("");
+  const [changeDate, setChangeDate] = useState("");
+  const [changeTime, setChangeTime] = useState("10:00");
+  const [changeNote, setChangeNote] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [shootDate, setShootDate] = useState("");
   const [shootTime, setShootTime] = useState("10:00");
@@ -55,13 +61,15 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const loadBookings = useCallback(async () => {
     if (!supabase || !user) return;
-    const [cats, rows, payments] = await Promise.all([
+    const [cats, rows, payments, changes] = await Promise.all([
       supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
       supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
-      supabase.from("payments").select("booking_id,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success")
+      supabase.from("payments").select("booking_id,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success"),
+      supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,status,staff_note").eq("client_id", user.id).order("created_at", { ascending: false }).limit(50)
     ]);
     if (cats.error) setNotice(cats.error.message); else setCategories((cats.data || []) as Category[]);
     if (!payments.error) setPaidBookingIds((payments.data || []).map((row: any) => row.booking_id).filter(Boolean));
+    if (!changes.error) setBookingChanges((changes.data || []) as BookingChange[]);
     if (rows.error) setNotice(rows.error.message);
     else {
       setBookings((rows.data || []) as unknown as Booking[]);
@@ -152,6 +160,37 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Deposit verification is not complete."); return; }
     setPaidBookingIds(current => current.includes(bookingPayment.booking_id) ? current : [...current, bookingPayment.booking_id]);
     setBookingPayment(null); setNotice("Your booking deposit has been verified by Paystack."); await loadBookings();
+  };
+
+  const requestBookingChange = async (bookingId: string, kind: "cancellation" | "reschedule") => {
+    if (!supabase) return;
+    let proposed: string | null = null;
+    if (kind === "reschedule") {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(changeDate) || !/^\d{2}:\d{2}$/.test(changeTime)) {
+        setNotice("Enter the requested date as YYYY-MM-DD and time as HH:MM.");
+        return;
+      }
+      const date = new Date(changeDate + "T" + changeTime + ":00");
+      if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
+        setNotice("Choose a future date and time.");
+        return;
+      }
+      proposed = date.toISOString();
+    }
+    setBusy(true); setNotice("");
+    const result = await supabase.rpc("request_studio_booking_change", {
+      p_booking_id: bookingId, p_request_type: kind,
+      p_proposed_starts_at: proposed, p_customer_note: changeNote.trim() || null
+    });
+    setBusy(false);
+    if (result.error) setNotice(result.error.message);
+    else {
+      setRescheduleBookingId(""); setChangeDate(""); setChangeNote("");
+      setNotice(kind === "cancellation"
+        ? "Cancellation request sent. Your booking remains active until the studio reviews it."
+        : "Reschedule request sent. Your current booking remains unchanged until the studio approves the new time.");
+      await loadBookings();
+    }
   };
 
   const requestBooking = async () => {
@@ -327,6 +366,21 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
               onPress={() => bookingPayment?.booking_id === booking.id ? void verifyBookingDeposit() : void payBookingDeposit(booking)} />
           : paidBookingIds.includes(booking.id) ? <Text style={s.link}>✓ Deposit payment received</Text> : null}
         {["requested","confirmed"].includes(booking.status) && <Pressable onPress={() => { setPrepBookingId(booking.id); void loadPreparation(booking.id); }}><Text style={s.link}>Prepare for this shoot →</Text></Pressable>}
+        {(() => {
+          const pending = bookingChanges.find(change => change.booking_id === booking.id && change.status === "pending");
+          if (pending) return <View style={s.changeNotice}><Text style={s.small}>Pending {pending.request_type} request · awaiting studio review</Text></View>;
+          if (!["requested","confirmed"].includes(booking.status) || new Date(booking.starts_at).getTime() <= Date.now()) return null;
+          return <View style={s.changeActions}>
+            <Pressable onPress={() => void requestBookingChange(booking.id,"cancellation")}><Text style={s.link}>Request cancellation</Text></Pressable>
+            <Pressable onPress={() => { setRescheduleBookingId(rescheduleBookingId === booking.id ? "" : booking.id); setChangeNote(""); }}><Text style={s.link}>{rescheduleBookingId === booking.id ? "Close reschedule" : "Request reschedule"}</Text></Pressable>
+            {rescheduleBookingId === booking.id && <>
+              <TextInput value={changeDate} onChangeText={setChangeDate} placeholder="New date · YYYY-MM-DD" style={s.input} />
+              <TextInput value={changeTime} onChangeText={setChangeTime} placeholder="New time · HH:MM" style={s.input} />
+              <TextInput value={changeNote} onChangeText={setChangeNote} placeholder="Reason or preferred details (optional)" style={s.input} />
+              <Button label="Send reschedule request" onPress={() => void requestBookingChange(booking.id,"reschedule")} disabled={!changeDate || !changeTime} />
+            </>}
+          </View>;
+        })()}
       </View>) : <Text style={s.copy}>Your booking requests and progress updates will appear here.</Text>}
       {!!prepBookingId && <View style={s.card}><Text style={s.cardTitle}>Pre-shoot preparation</Text><Text style={s.copy}>Keep your ideas and shoot-day checklist together.</Text>
         {([{key:"outfits",label:"Choose outfits and wardrobe"},{key:"inspiration",label:"Save pose and style inspiration"},{key:"shotList",label:"Prepare a shot list"},{key:"location",label:"Confirm the location"},{key:"timing",label:"Review shoot-day timing"}] as const).map(item =>
@@ -408,6 +462,6 @@ const s = StyleSheet.create({
  messageText:{color:C.navy,fontSize:12,lineHeight:18},ownText:{color:C.white,fontSize:12,lineHeight:18},messageTime:{color:C.muted,fontSize:9,marginTop:5},
  hero:{backgroundColor:C.navy,padding:22,borderRadius:17,marginTop:5},heroLabel:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5},coins:{color:C.white,fontSize:39,fontWeight:"800",marginTop:7},
  heroCopy:{color:"#D9DFE8",fontSize:11,lineHeight:17,marginTop:5},rowCard:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:12,padding:13,marginBottom:8,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
- grow:{flex:1},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
+ grow:{flex:1},changeNotice:{backgroundColor:"#F1EADB",padding:9,borderRadius:8,marginTop:9},changeActions:{marginTop:8,gap:5},template:{width:"47%",minHeight:155,padding:13,borderRadius:13,justifyContent:"center"},footer:{alignItems:"center",marginTop:26},
  center:{flex:1,alignItems:"center",justifyContent:"center",backgroundColor:C.canvas,padding:24},loading:{paddingVertical:14,alignItems:"center"}
 });
