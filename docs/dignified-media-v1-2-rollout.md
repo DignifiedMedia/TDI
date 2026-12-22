@@ -53,3 +53,13 @@ No migration or Edge Function is deployed to production by this PR.
 - Voucher codes are manager-created with a fixed NGN amount or a percentage discount and a maximum redemption count/optional expiry. A customer may reserve one voucher for 12 hours; it is applied to the next booking request and consumed atomically with the booking. The database adjusts the deposit proportionally to the discounted booking total.
 - Test self-referral rejection, second-referral rejection, existing-customer rejection, first completed booking reward, duplicate-trigger protection, zero-value reward settings, inactive/expired/fully redeemed vouchers, simultaneous voucher reservations, booking rollback, package minimums, fixed and percentage discounts, and correct tier bonus thresholds.
 - Tier and referral reward settings may be adjusted by Studio owners/managers. Voucher creation and activation are owner/manager-only. Client inserts or updates to referral, voucher redemption and coin ledger records are not granted.
+
+
+## Customer retention and storage lifecycle
+
+- Apply `20261222160000_customer_retention_storage_lifecycle.sql` to staging only. It adds customer-scoped notification preferences, a private in-app notification inbox, and customer-owned occasion reminder records.
+- The Dignified Media Settings screen now exposes booking/gallery/storage/occasion reminder preferences, a notification inbox view, and add/list occasion reminder actions. Occasion reminders are opt-in and default off.
+- Deploy `customer-retention-worker` to staging and set the server-only `RETENTION_CRON_SECRET`. The function has JWT verification disabled because it authenticates the scheduler using that dedicated secret; never expose the secret in a client app. Invoke from a trusted hourly scheduler.
+- The worker queues deduplicated confirmed-booking reminders, storage renewal reminders at 7/3/1 days, occasion reminders, and storage grace/expiry notices. Customers can read only their own notifications; only the trusted worker inserts them, and read receipts use an owner-scoped RPC.
+- Storage subscriptions move from active to a seven-day grace period and then expired. Expiry does not delete gallery/photo objects or private archives. Renewal continues through the existing customer-initiated Paystack checkout; automatic card debits are not implemented or enabled.
+- Staging checks: reject missing/wrong scheduler secrets; verify RLS between two customers; confirm occasion reminders require opt-in; rerun worker to verify deduplication; test 24-hour booking window, 7/3/1-day storage reminders, grace/expiry transitions, manual renewal, and confirm no media deletion.
