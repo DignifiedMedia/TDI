@@ -178,7 +178,7 @@ export function SettingsScreen({ onBack }: Props) {
                 throw new Error(registration.reason || "Push notifications could not be enabled.");
               }
             } else {
-              await unregisterStudioPushDevice(user.id);
+              await unregisterStudioPushDevice(user.id).catch(()=>{});
             }
           }
         }
@@ -306,7 +306,7 @@ export function SettingsScreen({ onBack }: Props) {
   function logout() {
     Alert.alert("Log out","Sign out of your Dignified Media account on this device?",[
       {text:"Cancel",style:"cancel"},
-      {text:"Log out",style:"destructive",onPress:async()=>{const {error}=await getSupabaseClient().auth.signOut();if(error)Alert.alert("Unable to log out",error.message);}}
+      {text:"Log out",style:"destructive",onPress:async()=>{if(user)await unregisterStudioPushDevice(user.id).catch(()=>{});const {error}=await getSupabaseClient().auth.signOut();if(error)Alert.alert("Unable to log out",error.message);}}
     ]);
   }
 
