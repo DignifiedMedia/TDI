@@ -87,3 +87,16 @@ No migration or Edge Function is deployed to production by this PR.
 9. Verify staff calendar filtering by date range, photographer and unassigned bookings, including WAT display and sessions spanning the selected date boundaries.
 
 No staging or production database changes have been executed by this commit. The migration must be validated in staging first.
+
+
+## Native push notifications and AI-assisted support
+
+- Apply `20261222180000_push_delivery_ai_support.sql` to staging only. It adds private device tokens, controlled registration RPCs, an atomic push queue, assistant message metadata and daily AI support quotas. It also adds inbox notification triggers for booking status, gallery delivery, successful payment and human staff replies.
+- The Dignified Media app includes opt-in Expo push registration, foreground notification handling, notification tap routing and category preference controls. Customers who deny permission or disable push retain their private in-app inbox.
+- The scheduled `customer-retention-worker` now sends due inbox items via Expo Push, tracks attempts/tickets, retries transient failures up to five attempts and disables invalid device tokens. Push delivery honours master opt-in and category preferences. Expo tickets indicate acceptance, not guaranteed device display.
+- Configure `EXPO_PUBLIC_EAS_PROJECT_ID` in the EAS build environment and Android FCM v1 credentials in EAS. Configure `EXPO_ACCESS_TOKEN` as a server-side secret only if the Expo project requires it. Push is not live until this configuration and physical-device staging checks pass.
+- The `studio-support-assistant` Edge Function verifies JWT and ownership of the customer conversation/message, uses server-side `OPENAI_API_KEY` and `OPENAI_CHAT_MODEL`, limits customers to 12 AI requests per Lagos day and stores idempotently linked assistant replies. It only sees recent chat messages and cannot access private booking/gallery/payment data.
+- Missing AI credentials, provider failures or quota limits automatically raise human handoff while preserving the customer message. The admin Operations workspace includes a customer support inbox where staff can reply and resolve handoffs. Customers are told when an automated assistant is active and not to share passwords, verification codes or card data.
+- Set OpenAI secrets only in Supabase Edge Function secret configuration. Deploy `studio-support-assistant` with JWT verification enabled. Deploy the updated `customer-retention-worker` using `RETENTION_CRON_SECRET` and a trusted hourly scheduler.
+- Detailed EAS/FCM/OpenAI configuration and staging test plan: `docs/dignified-media-push-ai-support.md`.
+- Supabase staging auth is currently unavailable. No migration or Edge Function from this batch has been deployed to production or validated against staging.
