@@ -151,6 +151,7 @@ drop policy if exists messages_create_own_conversation on public.messages;
 create policy messages_create_own_conversation on public.messages
   for insert to authenticated with check (
     sender_id=(select auth.uid()) and sender_kind='customer'
+    and ai_reply_to is null and assistant_model is null
     and exists(select 1 from public.conversations c
       where c.id=conversation_id and c.client_id=(select auth.uid()) and c.brand='studio')
   );
@@ -159,6 +160,7 @@ drop policy if exists messages_staff_create on public.messages;
 create policy messages_staff_create on public.messages
   for insert to authenticated with check (
     sender_id=(select auth.uid()) and sender_kind='staff'
+    and ai_reply_to is null and assistant_model is null
     and exists(select 1 from public.conversations c
       where c.id=conversation_id and c.brand='studio' and public.is_studio_operations_staff())
   );
