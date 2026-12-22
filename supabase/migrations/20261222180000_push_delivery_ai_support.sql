@@ -191,3 +191,117 @@ grant execute on function public.consume_studio_ai_support_quota(uuid,integer) t
 comment on table public.studio_push_devices is 'Private Expo push tokens. Tokens are only read by the trusted push worker and cannot be queried by customers.';
 comment on table public.studio_ai_support_usage is 'Service-role-only daily quotas for AI-assisted Dignified Media support.';
 comment on column public.messages.ai_reply_to is 'Customer message answered by this assistant response; unique to prevent duplicate replies.';
+
+-- Inbox sources that can generate useful native push alerts.
+alter table public.studio_notifications
+  drop constraint if exists studio_notifications_notification_type_check;
+alter table public.studio_notifications
+  add constraint studio_notifications_notification_type_check
+  check (notification_type in (
+    'booking_reminder','booking_update','gallery_update','storage_renewal',
+    'storage_grace','occasion_reminder','studio_news','new_message','payment_update'
+  ));
+
+create or replace function public.notify_studio_booking_status()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  notification_title text;
+  notification_body text;
+begin
+  if new.brand <> 'studio' or new.status = old.status
+    or new.status not in ('confirmed','ready','cancelled') then
+    return new;
+  end if;
+  notification_title := case new.status
+    when 'confirmed' then 'Your studio booking is confirmed'
+    when 'ready' then 'Your studio session is marked ready'
+    else 'Your studio booking was cancelled'
+  end;
+  notification_body := case new.status
+    when 'confirmed' then 'The studio has confirmed your appointment. Open the app to review your session details.'
+    when 'ready' then 'The studio has updated your shoot journey. Check your private gallery for delivery updates.'
+    else 'The studio has updated your booking. Contact the team if you need help.'
+  end;
+  insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
+  values(new.client_id,'booking_update',notification_title,notification_body,'/',format('booking:%s:status:%s',new.id,new.status))
+  on conflict (dedupe_key) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.notify_studio_booking_status() from public, anon, authenticated;
+drop trigger if exists studio_booking_status_notification on public.bookings;
+create trigger studio_booking_status_notification
+after update of status on public.bookings
+for each row execute function public.notify_studio_booking_status();
+
+create or replace function public.notify_studio_gallery_delivery()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.delivered_at is null or (tg_op='UPDATE' and old.delivered_at is not null) then
+    return new;
+  end if;
+  insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
+  values(new.client_id,'gallery_update','Your private gallery is ready',
+    'Your Dignified Media photographs have been delivered. Open the app to view your private gallery.',
+    '/',format('gallery:%s:delivered',new.id))
+  on conflict (dedupe_key) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.notify_studio_gallery_delivery() from public, anon, authenticated;
+drop trigger if exists studio_gallery_delivery_notification on public.galleries;
+create trigger studio_gallery_delivery_notification
+after insert or update of delivered_at on public.galleries
+for each row execute function public.notify_studio_gallery_delivery();
+
+create or replace function public.notify_studio_support_reply()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  recipient uuid;
+begin
+  if new.sender_kind not in ('staff','assistant') or new.body is null then return new; end if;
+  select c.client_id into recipient from public.conversations c
+    where c.id=new.conversation_id and c.brand='studio';
+  if recipient is null then return new; end if;
+  insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
+  values(recipient,'new_message',
+    case when new.sender_kind='assistant' then 'Dignified Media support replied' else 'The studio team replied' end,
+    left(new.body,180), '/',format('support-message:%s',new.id))
+  on conflict (dedupe_key) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.notify_studio_support_reply() from public, anon, authenticated;
+drop trigger if exists studio_support_reply_notification on public.messages;
+create trigger studio_support_reply_notification
+after insert on public.messages
+for each row execute function public.notify_studio_support_reply();
+
+create or replace function public.notify_studio_payment_success()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  if new.brand <> 'studio' or new.status <> 'success'
+    or (tg_op='UPDATE' and old.status='success') then
+    return new;
+  end if;
+  insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
+  values(new.payer_id,'payment_update','Payment received',
+    'Your Dignified Media payment has been verified. Open the app to review your receipt.',
+    '/',format('payment:%s:success',new.id))
+  on conflict (dedupe_key) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.notify_studio_payment_success() from public, anon, authenticated;
+drop trigger if exists studio_payment_success_notification on public.payments;
+create trigger studio_payment_success_notification
+after insert or update of status on public.payments
+for each row execute function public.notify_studio_payment_success();
