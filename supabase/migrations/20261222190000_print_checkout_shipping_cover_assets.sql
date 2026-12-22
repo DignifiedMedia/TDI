@@ -197,7 +197,33 @@ with check (exists (
   where sm.user_id = (select auth.uid()) and sm.brand = 'studio'
     and sm.role in ('owner','manager','editor')
 ));
-grant update on public.cover_templates to authenticated;
+revoke update on public.cover_templates from authenticated;
+grant update(asset_path,asset_file_name,asset_mime_type,asset_size_bytes,asset_updated_at)
+  on public.cover_templates to authenticated;
+
+create or replace function public.set_studio_cover_template_active(
+  p_template_id uuid,
+  p_is_active boolean
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  actor uuid := auth.uid();
+begin
+  if actor is null or not exists (
+    select 1 from public.staff_memberships sm
+    where sm.user_id = actor and sm.brand = 'studio' and sm.role in ('owner','manager')
+  ) then
+    raise exception 'Only studio owners and managers can publish cover templates';
+  end if;
+  update public.cover_templates set is_active = p_is_active where id = p_template_id;
+  return found;
+end;
+$;
+revoke all on function public.set_studio_cover_template_active(uuid,boolean) from public,anon;
+grant execute on function public.set_studio_cover_template_active(uuid,boolean) to authenticated;
 
 insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
 values (
