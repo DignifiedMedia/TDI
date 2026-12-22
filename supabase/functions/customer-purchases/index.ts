@@ -66,6 +66,66 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    if (input.action === "initialize_print_order") {
+      const printOrderId = typeof input.print_order_id === "string" ? input.print_order_id : "";
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(printOrderId)) {
+        return reply({ error: "A valid print_order_id is required" }, 400);
+      }
+      const { data: preparedRows, error: prepareError } = await admin.rpc("prepare_studio_print_payment", {
+        p_user_id: auth.user.id,
+        p_print_order_id: printOrderId
+      });
+      const prepared = Array.isArray(preparedRows) ? preparedRows[0] : preparedRows;
+      if (prepareError || !prepared) return reply({ error: "The print order could not be prepared for payment" }, 409);
+      const amount = Number(prepared.amount_kobo);
+      if (!Number.isSafeInteger(amount) || amount <= 0) return reply({ error: "The print order has an invalid payable total" }, 409);
+      if (prepared.preparation_in_progress) {
+        return reply({ error: "A payment checkout is already being prepared. Refresh and try again shortly." }, 409);
+      }
+      if (prepared.provider_reference && prepared.authorization_url) {
+        return reply({
+          order_id: prepared.order_id, reference: prepared.provider_reference,
+          authorization_url: prepared.authorization_url, amount_kobo: amount, currency: "NGN"
+        });
+      }
+
+      const response = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${paystackKey}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: auth.user.email, amount: String(amount), currency: "NGN",
+          metadata: {
+            order_id: prepared.order_id, order_type: "studio_print_order",
+            print_order_id: printOrderId, user_id: auth.user.id
+          }
+        })
+      });
+      const init = await response.json().catch(() => null);
+      if (!response.ok || !init?.status || !init?.data?.reference || !init?.data?.authorization_url) {
+        await admin.from("commerce_orders").update({ status: "failed" })
+          .eq("id", prepared.order_id).eq("status", "pending");
+        await admin.from("studio_print_orders").update({ payment_status: "failed" })
+          .eq("id", printOrderId).eq("user_id", auth.user.id).eq("payment_order_id", prepared.order_id);
+        return reply({ error: "Paystack could not initialize the print payment" }, 502);
+      }
+      const { error: referenceError } = await admin.from("commerce_orders").update({
+        provider_reference: init.data.reference,
+        authorization_url: init.data.authorization_url,
+        checkout_claimed_at: null
+      }).eq("id", prepared.order_id).eq("status", "pending");
+      if (referenceError) {
+        await admin.from("commerce_orders").update({ status: "failed" })
+          .eq("id", prepared.order_id).eq("status", "pending");
+        await admin.from("studio_print_orders").update({ payment_status: "failed" })
+          .eq("id", printOrderId).eq("user_id", auth.user.id).eq("payment_order_id", prepared.order_id);
+        return reply({ error: "Could not save the print payment reference" }, 500);
+      }
+      return reply({
+        order_id: prepared.order_id, reference: init.data.reference,
+        authorization_url: init.data.authorization_url, amount_kobo: amount, currency: "NGN"
+      });
+    }
+
     if (input.action === "initialize") {
       const orderType = input.order_type;
       if (orderType !== "archive_retrieval" && orderType !== "storage_subscription") return reply({ error: "Unsupported order type" }, 400);
@@ -161,7 +221,7 @@ Deno.serve(async (req: Request) => {
       const reference = typeof input.reference === "string" ? input.reference : "";
       if (!orderId || !reference) return reply({ error: "order_id and reference are required" }, 400);
       const { data: order, error } = await admin.from("commerce_orders")
-        .select("id,user_id,order_type,archive_request_id,storage_plan_id,amount_kobo,currency,status,provider_reference")
+        .select("id,user_id,order_type,archive_request_id,storage_plan_id,print_order_id,amount_kobo,currency,status,provider_reference")
         .eq("id", orderId).eq("user_id", auth.user.id).single();
       if (error || !order) return reply({ error: "Purchase not found" }, 404);
       if (order.provider_reference !== reference) return reply({ error: "Payment reference mismatch" }, 400);
@@ -175,8 +235,17 @@ Deno.serve(async (req: Request) => {
           String(tx.metadata?.user_id ?? "") !== auth.user.id || String(tx.metadata?.order_type ?? "") !== order.order_type) {
           return reply({ error: "Transaction details do not match this purchase" }, 409);
         }
-        const { error: paidError } = await admin.from("commerce_orders").update({ status: "paid", paid_at: new Date().toISOString() }).eq("id", order.id).eq("status", "pending");
+        const { data: paidOrder, error: paidError } = await admin.from("commerce_orders")
+          .update({ status: "paid", paid_at: new Date().toISOString() })
+          .eq("id", order.id).eq("status", "pending").select("id").maybeSingle();
         if (paidError) return reply({ error: "Payment verified but order could not be updated" }, 500);
+        if (!paidOrder) {
+          const { data: currentOrder, error: reloadError } = await admin.from("commerce_orders")
+            .select("status").eq("id", order.id).eq("user_id", auth.user.id).single();
+          if (reloadError || currentOrder?.status !== "paid") {
+            return reply({ error: "Purchase status changed; refresh and verify again" }, 409);
+          }
+        }
       }
 
       if (order.order_type === "archive_retrieval" && order.archive_request_id) {
@@ -196,6 +265,21 @@ Deno.serve(async (req: Request) => {
           status: "active", started_at: start.toISOString(), ends_at: end.toISOString()
         }, { onConflict: "order_id", ignoreDuplicates: true });
         if (subError) return reply({ error: "Payment recorded; subscription activation is pending" }, 500);
+      }
+      if (order.order_type === "studio_print_order" && order.print_order_id) {
+        const { data: printOrder, error: printError } = await admin.from("studio_print_orders")
+          .update({ payment_status: "paid", paid_at: new Date().toISOString() })
+          .eq("id", order.print_order_id).eq("user_id", auth.user.id).eq("payment_order_id", order.id)
+          .select("id").maybeSingle();
+        if (printError) return reply({ error: "Payment recorded; print order activation is pending" }, 500);
+        if (!printOrder) {
+          const { data: currentPrint, error: reloadPrintError } = await admin.from("studio_print_orders")
+            .select("payment_status,payment_order_id")
+            .eq("id", order.print_order_id).eq("user_id", auth.user.id).single();
+          if (reloadPrintError || currentPrint?.payment_status !== "paid" || currentPrint?.payment_order_id !== order.id) {
+            return reply({ error: "Payment recorded; print order activation is pending" }, 500);
+          }
+        }
       }
       return reply({ status: "success", order_id: order.id });
     }
