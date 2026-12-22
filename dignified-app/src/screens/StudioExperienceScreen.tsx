@@ -17,7 +17,7 @@ type AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: n
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };
 type Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };
-type PrintOrder = { id: string; status: string; total_kobo: number; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; created_at: string };
+type PrintOrder = { id: string; status: string; total_kobo: number; payment_status: string; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; shipping_carrier?: string | null; tracking_url?: string | null; estimated_delivery_at?: string | null; dispatched_at?: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
 type Message = { id: string; sender_id: string | null; sender_kind: "customer" | "staff" | "assistant" | "system"; body: string | null; created_at: string };
 const C = theme.colors;
@@ -55,6 +55,8 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [photos, setPhotos] = useState<Photo[]>([]);
   const [favorites, setFavorites] = useState<string[]>([]);
   const [printSelection, setPrintSelection] = useState<string[]>([]);
+  const [printDeliveryMethod, setPrintDeliveryMethod] = useState<"collection" | "delivery">("collection");
+  const [printDeliveryAddress, setPrintDeliveryAddress] = useState("");
   const [corrections, setCorrections] = useState<Correction[]>([]);
   const [correctionPhotoId, setCorrectionPhotoId] = useState("");
   const [correctionType, setCorrectionType] = useState<"retouch" | "crop" | "colour" | "remove_object" | "other">("retouch");
@@ -72,7 +74,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [handoff, setHandoff] = useState(false);
-  const [purchase, setPurchase] = useState<{ order_id: string; reference: string } | null>(null);
+  const [purchase, setPurchase] = useState<{ order_id: string; reference: string; authorization_url?: string } | null>(null);
   const [bookingPayment, setBookingPayment] = useState<{ booking_id: string; payment_id: string; reference: string } | null>(null);
   const [paidBookingIds, setPaidBookingIds] = useState<string[]>([]);
   const [bookingReceipts, setBookingReceipts] = useState<BookingReceipt[]>([]);
@@ -126,7 +128,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("storage_plans").select("id,name,description,price_kobo,billing_interval_days,storage_limit_bytes,retention_days").eq("is_active", true).order("price_kobo"),
       supabase.from("storage_subscriptions").select("id,status,ends_at,plan:storage_plans(name,storage_limit_bytes,retention_days)").eq("user_id", user.id).order("ends_at", { ascending: false }).limit(5),
-      supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category"),
+      supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color,asset_path,asset_file_name").eq("is_active", true).order("category"),
       supabase.from("studio_membership_tiers").select("id,code,name,min_completed_sessions,coin_bonus_percent,benefits").eq("is_active", true).order("min_completed_sessions"),
       supabase.from("bookings").select("id", { count: "exact", head: true }).eq("client_id", user.id).eq("brand", "studio").eq("status", "ready"),
       supabase.from("studio_referrals").select("id,status,referrer_user_id,referred_user_id,referrer_reward_coins,referred_reward_coins,created_at").or("referrer_user_id.eq." + user.id + ",referred_user_id.eq." + user.id).order("created_at", { ascending: false }).limit(30),
@@ -142,7 +144,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     setCompletedSessionCount(completed.count || 0);
     if (!referrals.error) setReferralRows((referrals.data || []) as ReferralRow[]);
     if (!reservedVoucher.error) setPendingVoucher((reservedVoucher.data || null) as VoucherReservation | null);
-    const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
+    const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,payment_status,tracking_reference,fulfillment_note,fulfilled_at,shipping_carrier,tracking_url,estimated_delivery_at,dispatched_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
     if (!printResult.error) setPrintOrders((printResult.data || []) as PrintOrder[]);
   }, [supabase, user]);
 
@@ -344,24 +346,66 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     await Share.share({ message: "Private Dignified Media gallery: " + result.data.deep_link + "\nLink expires " + dateLabel(result.data.expires_at) + "." });
   };
 
+  const startPrintCheckout = async (printOrderId: string) => {
+    if (!supabase) return;
+    setBusy(true); setNotice("");
+    const result = await supabase.functions.invoke("customer-purchases", {
+      body: { action: "initialize_print_order", print_order_id: printOrderId }
+    });
+    setBusy(false);
+    if (result.error || result.data?.error) {
+      setNotice(result.data?.error || result.error?.message || "Secure print checkout could not be started. Your unpaid order is saved.");
+      await loadProfile();
+      return;
+    }
+    setPurchase({
+      order_id: result.data.order_id,
+      reference: result.data.reference,
+      authorization_url: result.data.authorization_url
+    });
+    await loadProfile();
+    try { await Linking.openURL(result.data.authorization_url); }
+    catch { setNotice("Your print checkout is ready. Use Open Paystack checkout below to continue."); }
+  };
+
+  const downloadCoverTemplate = async (template: any) => {
+    if (!supabase || !template?.asset_path) return;
+    setBusy(true); setNotice("");
+    const { data, error } = await supabase.storage.from("studio-cover-assets")
+      .createSignedUrl(template.asset_path, 300, { download: template.asset_file_name || true });
+    setBusy(false);
+    if (error || !data?.signedUrl) { setNotice(error?.message || "The cover file is not available for download."); return; }
+    try { await Linking.openURL(data.signedUrl); }
+    catch { setNotice("The secure cover link was created but could not be opened on this device."); }
+  };
+
   const orderPrints = async (product: any) => {
     if (!supabase || !activeGallery || !printSelection.length) return;
-    setBusy(true);
+    if (printDeliveryMethod === "delivery" && printDeliveryAddress.trim().length < 8) {
+      setNotice("Enter a complete delivery address (at least 8 characters) or choose studio collection.");
+      return;
+    }
+    setBusy(true); setNotice("");
     const result = await supabase.rpc("create_studio_print_order", {
       p_gallery_id: activeGallery.id,
       p_items: [{ product_id: product.id, photo_ids: printSelection, quantity: 1 }],
-      p_delivery_method: "collection",
-      p_delivery_address: null,
+      p_delivery_method: printDeliveryMethod,
+      p_delivery_address: printDeliveryMethod === "delivery" ? printDeliveryAddress.trim() : null,
       p_customer_note: "Created from the Dignified Media client app"
     });
     setBusy(false);
-    if (result.error) setNotice(result.error.message);
-    else { setPrintSelection([]); Alert.alert("Print request sent", "The studio will confirm production details and payment separately."); }
+    if (result.error) { setNotice(result.error.message); return; }
+    const printOrderId = String(result.data || "");
+    setPrintSelection([]);
+    setPrintDeliveryAddress("");
+    setNotice("Your print order has been saved. Opening secure payment checkout…");
+    await loadProfile();
+    await startPrintCheckout(printOrderId);
   };
   const requestPrint = () => {
     if (!printSelection.length) { setNotice("Select at least one photograph for printing."); return; }
     if (!printProducts.length) { setNotice("The studio has not published print products and prices yet."); return; }
-    Alert.alert("Choose a print product", "The studio will review this request.", [
+    Alert.alert("Choose a print product", "Review the product price, then continue to secure Paystack checkout.", [
       { text: "Cancel", style: "cancel" },
       ...printProducts.map(product => ({ text: product.name + " · " + money(Number(product.price_kobo)), onPress: () => { void orderPrints(product); } }))
     ]);
@@ -385,8 +429,9 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     const result = await supabase.functions.invoke("customer-purchases", { body });
     setBusy(false);
     if (result.error || result.data?.error) { setNotice(result.data?.error || result.error?.message || "Payment could not be started."); return; }
-    setPurchase({ order_id: result.data.order_id, reference: result.data.reference });
-    await Linking.openURL(result.data.authorization_url);
+    setPurchase({ order_id: result.data.order_id, reference: result.data.reference, authorization_url: result.data.authorization_url });
+    try { await Linking.openURL(result.data.authorization_url); }
+    catch { setNotice("Checkout is ready. Use Open Paystack checkout below to continue."); }
   };
   const verifyPurchase = async () => {
     if (!supabase || !purchase) return;
@@ -394,7 +439,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     const result = await supabase.functions.invoke("customer-purchases", { body: { action: "verify", order_id: purchase.order_id, reference: purchase.reference } });
     setBusy(false);
     if (result.error || result.data?.error) setNotice(result.data?.error || result.error?.message || "Payment verification is not complete.");
-    else { setPurchase(null); setNotice("Payment verified by the server."); await loadProfile(); }
+    else { setPurchase(null); setNotice("Payment verified by the server. Your print order is now cleared for production."); await loadProfile(); }
   };
 
   const sendMessage = async () => {
@@ -606,7 +651,15 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         </View>}
         <Text style={s.section}>CORRECTION REQUESTS</Text>
         {corrections.length ? corrections.map(item => <View key={item.id} style={s.rowCard}><View style={s.grow}><Text style={s.cardTitle}>{item.request_type.replace(/_/g," ")} · {item.status.replace(/_/g," ")}</Text><Text style={s.small}>{item.instructions}</Text><Text style={s.small}>{dateLabel(item.created_at)}</Text></View></View>) : <Text style={s.copy}>Requests you send for this gallery will appear here.</Text>}
-        <Button label="Request prints for selected photos" onPress={requestPrint} disabled={!printSelection.length} />
+        <View style={s.card}>
+          <Text style={s.cardTitle}>Print delivery</Text>
+          <View style={s.row}>
+            <Pressable onPress={() => setPrintDeliveryMethod("collection")} style={[s.slot, printDeliveryMethod === "collection" && s.slotSelected]}><Text style={s.slotText}>Studio collection</Text></Pressable>
+            <Pressable onPress={() => setPrintDeliveryMethod("delivery")} style={[s.slot, printDeliveryMethod === "delivery" && s.slotSelected]}><Text style={s.slotText}>Home delivery</Text></Pressable>
+          </View>
+          {printDeliveryMethod === "delivery" ? <TextInput value={printDeliveryAddress} onChangeText={setPrintDeliveryAddress} placeholder="Full delivery address, including city and area" multiline style={[s.input,s.multiline]} /> : <Text style={s.small}>Collect your finished prints from the studio.</Text>}
+        </View>
+        <Button label="Continue to secure print checkout" onPress={requestPrint} disabled={!printSelection.length} />
       </>}
     </>}
 
@@ -697,17 +750,26 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       <Text style={s.section}>PRINT ORDER TRACKING</Text>
       {printOrders.length ? printOrders.map(order => <View key={order.id} style={s.rowCard}>
         <View style={s.grow}><Text style={s.cardTitle}>{money(order.total_kobo)} · {order.status.replace(/_/g," ")}</Text>
-          <Text style={s.small}>Order placed {dateLabel(order.created_at)}</Text>
+          <Text style={s.small}>Payment: {order.payment_status.replace(/_/g," ")} · Placed {dateLabel(order.created_at)}</Text>
+          {order.payment_status !== "paid" && order.status !== "cancelled" ? <Pressable onPress={() => void startPrintCheckout(order.id)}><Text style={s.link}>Pay securely with Paystack →</Text></Pressable> : null}
+          {order.shipping_carrier ? <Text style={s.small}>Courier: {order.shipping_carrier}</Text> : null}
           {order.tracking_reference ? <Text style={s.small}>Tracking reference: {order.tracking_reference}</Text> : null}
+          {order.tracking_url ? <Pressable onPress={() => void Linking.openURL(order.tracking_url as string)}><Text style={s.link}>Open courier tracking →</Text></Pressable> : null}
+          {order.estimated_delivery_at ? <Text style={s.small}>Estimated delivery: {dateLabel(order.estimated_delivery_at)}</Text> : null}
           {order.fulfillment_note ? <Text style={s.small}>{order.fulfillment_note}</Text> : null}
           {order.fulfilled_at ? <Text style={s.small}>Delivered {dateLabel(order.fulfilled_at)}</Text> : null}
         </View>
       </View>) : <Text style={s.copy}>Your print orders and delivery updates will appear here.</Text>}
       <Text style={s.section}>COVER TEMPLATES</Text><Text style={s.copy}>Studio-designed layouts for wedding, birthday and newborn announcements.</Text>
-      <View style={s.grid}>{templates.map(template => <View key={template.id} style={[s.template,{backgroundColor:template.background_color}]}><Text style={{color:template.accent_color,fontSize:9,letterSpacing:1}}>DIGNIFIED MEDIA</Text><Text style={{color:template.accent_color,fontSize:17,fontWeight:"700",marginTop:22}}>{template.title}</Text><Text style={{color:template.accent_color,fontSize:10,marginTop:6}}>{template.subtitle}</Text><Text style={{color:template.accent_color,fontSize:9,marginTop:18}}>{String(template.category).toUpperCase()}</Text></View>)}</View>
-      <Text style={s.small}>These are previews; downloadable design files must be uploaded by the studio.</Text>
+      <View style={s.grid}>{templates.map(template => <View key={template.id} style={[s.template,{backgroundColor:template.background_color}]}>
+        <Text style={{color:template.accent_color,fontSize:9,letterSpacing:1}}>DIGNIFIED MEDIA</Text>
+        <Text style={{color:template.accent_color,fontSize:17,fontWeight:"700",marginTop:22}}>{template.title}</Text>
+        <Text style={{color:template.accent_color,fontSize:10,marginTop:6}}>{template.subtitle}</Text>
+        <Text style={{color:template.accent_color,fontSize:9,marginTop:18}}>{String(template.category).toUpperCase()}</Text>
+        {template.asset_path ? <Pressable onPress={() => void downloadCoverTemplate(template)}><Text style={s.photoAction}>↓ Download artwork</Text></Pressable> : <Text style={{color:template.accent_color,fontSize:9,marginTop:10}}>Artwork file coming soon</Text>}
+      </View>)}</View>
       {!!props.onSettings && <Button label="Account settings & privacy" onPress={props.onSettings} />}
-      {purchase && <View style={s.card}><Text style={s.cardTitle}>Payment verification</Text><Text style={s.copy}>After completing Paystack checkout, return here to verify the transaction.</Text><Button label="Verify payment" onPress={() => void verifyPurchase()} /></View>}
+      {purchase && <View style={s.card}><Text style={s.cardTitle}>Payment verification</Text><Text style={s.copy}>After completing Paystack checkout, return here to verify the transaction.</Text><>{purchase.authorization_url ? <Button label="Open Paystack checkout" onPress={() => void Linking.openURL(purchase.authorization_url as string)} /> : null}<Button label="Verify payment" onPress={() => void verifyPurchase()} /></></View>}
     </>}
     {busy && <View style={s.loading}><ActivityIndicator color={C.gold} /></View>}
     <View style={s.footer}><Text style={s.small}>DIGNIFIED MEDIA · PRIVATE CLIENT EXPERIENCE</Text></View>
