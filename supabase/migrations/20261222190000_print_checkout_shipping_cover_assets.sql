@@ -15,6 +15,8 @@ alter table public.commerce_orders
 alter table public.commerce_orders
   drop constraint if exists commerce_orders_check;
 alter table public.commerce_orders
+  drop constraint if exists commerce_orders_reference_check;
+alter table public.commerce_orders
   add constraint commerce_orders_reference_check check (
     (order_type = 'archive_retrieval' and archive_request_id is not null and storage_plan_id is null and print_order_id is null)
     or
@@ -72,6 +74,13 @@ security definer
 set search_path = ''
 as $$
 begin
+  if tg_op = 'UPDATE'
+     and (new.payment_status is distinct from old.payment_status
+       or new.payment_order_id is distinct from old.payment_order_id
+       or new.paid_at is distinct from old.paid_at)
+     and coalesce(auth.role(),'') <> 'service_role' then
+    raise exception 'Print payment records can only be updated by the trusted payment service';
+  end if;
   if new.status in ('in_production','ready_for_collection','dispatched','delivered')
      and new.payment_status <> 'paid' then
     raise exception 'Print orders must be paid before production or fulfilment';
