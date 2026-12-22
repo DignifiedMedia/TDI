@@ -9,7 +9,7 @@ type StudioAddOn = { id: string; name: string; description: string | null; price
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
 type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
 type CorrectionRequest = { id: string; photo_id: string; client_id: string; request_type: string; instructions: string; status: string; created_at: string };
-type PrintOrder = { id: string; status: string; total_kobo: number; payment_status: string; delivery_method: string; delivery_address?: string | null; created_at: string; customer_note: string | null; tracking_reference?: string | null; fulfillment_note?: string | null; fulfilled_at?: string | null; shipping_carrier?: string | null; tracking_url?: string | null; estimated_delivery_at?: string | null; dispatched_at?: string | null };
+type PrintOrder = { id: string; status: string; total_kobo: number; payment_status: string; delivery_method: string; delivery_fee_kobo?: number; delivery_address?: string | null; created_at: string; customer_note: string | null; tracking_reference?: string | null; fulfillment_note?: string | null; fulfilled_at?: string | null; shipping_carrier?: string | null; tracking_url?: string | null; estimated_delivery_at?: string | null; dispatched_at?: string | null };
 type Photographer = { user_id: string; role: string };
 type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
 type CoverTemplate = { id: string; template_key: string; category: string; title: string; subtitle: string; background_color: string; accent_color: string; is_active: boolean; asset_path: string | null; asset_file_name: string | null; asset_mime_type: string | null; asset_size_bytes: number | null };
@@ -113,7 +113,7 @@ export default function OperationsPage() {
       supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").gte("starts_at", nowIso).order("starts_at", { ascending: true }).limit(300),
       supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,client_id,assigned_photographer_id,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo)").eq("brand", "studio").lt("starts_at", nowIso).order("starts_at", { ascending: false }).limit(50),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
-      supabase.from("studio_print_orders").select("id,status,total_kobo,payment_status,delivery_method,delivery_address,created_at,customer_note,tracking_reference,fulfillment_note,fulfilled_at,shipping_carrier,tracking_url,estimated_delivery_at,dispatched_at").order("created_at", { ascending: false }).limit(100),
+      supabase.from("studio_print_orders").select("id,status,total_kobo,payment_status,delivery_method,delivery_fee_kobo,delivery_address,created_at,customer_note,tracking_reference,fulfillment_note,fulfilled_at,shipping_carrier,tracking_url,estimated_delivery_at,dispatched_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
       supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100),
       supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday"),
@@ -936,7 +936,7 @@ export default function OperationsPage() {
         {orders.length ? orders.map(item => <article key={item.id} style={{ ...row, alignItems:"flex-start" }}>
           <div style={{ flex: 1 }}>
             <b>{money(item.total_kobo)} · {item.status.replace(/_/g," ")}</b>
-            <p style={muted}>Payment: {item.payment_status} · {item.delivery_method} · {new Date(item.created_at).toLocaleDateString("en-NG")}</p>
+            <p style={muted}>Payment: {item.payment_status} · {item.delivery_method} · {item.delivery_method === "delivery" ? "Delivery " + money(Number(item.delivery_fee_kobo || 0)) + " · " : ""}{new Date(item.created_at).toLocaleDateString("en-NG")}</p>
             {item.delivery_address ? <p style={muted}>Delivery address: {item.delivery_address}</p> : null}
             <small>{item.customer_note || ""}</small>
             {item.shipping_carrier ? <p style={muted}>Courier: {item.shipping_carrier}</p> : null}
