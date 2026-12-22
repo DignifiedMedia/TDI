@@ -577,7 +577,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
           {(currentTier?.benefits || []).map((benefit, index) => <Text key={index} style={s.small}>• {benefit}</Text>)}
           {nextTier ? <>
             <Text style={s.small}>{nextTier.min_completed_sessions - completedSessionCount} more completed {nextTier.min_completed_sessions - completedSessionCount === 1 ? "session" : "sessions"} to reach {nextTier.name}</Text>
-            <View style={s.tierTrack}><View style={[s.tierProgress,{width: progress + "%"}]} /></View>
+            <View style={s.tierTrack}><View style={[s.tierProgress,{width: `${progress}%` as `${number}%`}]} /></View>
           </> : <Text style={s.small}>You have reached the highest active studio membership tier.</Text>}
         </View>;
       })()}
