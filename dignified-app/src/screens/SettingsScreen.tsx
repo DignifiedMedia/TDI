@@ -4,6 +4,7 @@ import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Updates from "expo-updates";
 import { getSupabaseClient } from "@dignified/shared/supabase";
+import { registerStudioPushDevice, unregisterStudioPushDevice } from "../notifications/pushRegistration";
 import { theme } from "@dignified/shared/theme";
 import { useAuth } from "../auth/AuthProvider";
 
@@ -33,6 +34,7 @@ const groups: { title: string; rows: Row[] }[] = [
   ]},
   { title: "NOTIFICATIONS", rows: [
     {name:"New messages",desc:"Messages and conversation requests"},
+    {name:"Push notifications",desc:"Receive alerts on this device when the app is closed"},
     {name:"Comments and replies",desc:"Replies to your comments and posts"},
     {name:"Likes and reactions",desc:"Reactions to your content"},
     {name:"Mentions",desc:"When someone mentions your account"},
@@ -80,7 +82,7 @@ const groups: { title: string; rows: Row[] }[] = [
 const defaults: Preferences = {
   "Appearance and theme":"light", "Reduce motion":false, "Larger text":false, "High contrast":false, "Content preferences":true,
   "Auto-play videos":false, "Download preferences":"wifi",
-  "New messages":true,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
+  "New messages":true,"Push notifications":false,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
   "Booking updates":true,"Gallery uploads":true,"Storage renewal reminders":true,"Occasion reminders":false,"Payment updates":true,
   "Promotions and announcements":false,"New posts and media":true,"Account and security alerts":true,
   "Important service updates":true,"Quiet hours enabled":false,"Profile visibility":"private",
@@ -107,7 +109,23 @@ export function SettingsScreen({ onBack }: Props) {
         const local=await AsyncStorage.getItem(`dignified.settings.v1:${user?.id??"guest"}`);
         const localPrefs=local?JSON.parse(local) as Preferences:{};
         const remote=user?.user_metadata?.dignified_settings;
-        if(active) setPrefs({...defaults,...localPrefs,...(remote&&typeof remote==="object"?remote:{})});
+        let serverNotifications: Preferences = {};
+        if(user) {
+          const {data}=await getSupabaseClient().from("studio_notification_preferences")
+            .select("message_updates,payment_updates,push_enabled,booking_reminders,gallery_updates,storage_renewal_reminders,occasion_reminders,marketing_messages")
+            .eq("user_id",user.id).maybeSingle();
+          if(data) serverNotifications = {
+            "New messages":data.message_updates,
+            "Payment updates":data.payment_updates,
+            "Push notifications":data.push_enabled,
+            "Booking updates":data.booking_reminders,
+            "Gallery uploads":data.gallery_updates,
+            "Storage renewal reminders":data.storage_renewal_reminders,
+            "Occasion reminders":data.occasion_reminders,
+            "Promotions and announcements":data.marketing_messages
+          };
+        }
+        if(active) setPrefs({...defaults,...localPrefs,...(remote&&typeof remote==="object"?remote:{}),...serverNotifications});
       } catch {
         const remote=user?.user_metadata?.dignified_settings;
         if(active&&remote&&typeof remote==="object") setPrefs({...defaults,...remote});
@@ -129,6 +147,9 @@ export function SettingsScreen({ onBack }: Props) {
         const {error}=await supabase.auth.updateUser({data:{dignified_settings:nextPrefs}});
         if(error) throw error;
         const notificationFields:Record<string,boolean>={
+          "New messages":nextPrefs["New messages"]===true,
+          "Payment updates":nextPrefs["Payment updates"]===true,
+          "Push notifications":nextPrefs["Push notifications"]===true,
           "Booking updates":nextPrefs["Booking updates"]===true,
           "Gallery uploads":nextPrefs["Gallery uploads"]===true,
           "Storage renewal reminders":nextPrefs["Storage renewal reminders"]===true,
@@ -136,8 +157,30 @@ export function SettingsScreen({ onBack }: Props) {
           "Promotions and announcements":nextPrefs["Promotions and announcements"]===true
         };
         if(Object.prototype.hasOwnProperty.call(notificationFields,key)) {
-          const {error:preferenceError}=await supabase.from("studio_notification_preferences").upsert({user_id:user.id,booking_reminders:notificationFields["Booking updates"],gallery_updates:notificationFields["Gallery uploads"],storage_renewal_reminders:notificationFields["Storage renewal reminders"],occasion_reminders:notificationFields["Occasion reminders"],marketing_messages:notificationFields["Promotions and announcements"]},{onConflict:"user_id"});
+          const {error:preferenceError}=await supabase.from("studio_notification_preferences").upsert({
+            user_id:user.id,
+            message_updates:notificationFields["New messages"],
+            payment_updates:notificationFields["Payment updates"],
+            push_enabled:notificationFields["Push notifications"],
+            booking_reminders:notificationFields["Booking updates"],
+            gallery_updates:notificationFields["Gallery uploads"],
+            storage_renewal_reminders:notificationFields["Storage renewal reminders"],
+            occasion_reminders:notificationFields["Occasion reminders"],
+            marketing_messages:notificationFields["Promotions and announcements"]
+          },{onConflict:"user_id"});
           if(preferenceError) throw preferenceError;
+          if(key==="Push notifications") {
+            if(next===true) {
+              const registration=await registerStudioPushDevice(user.id);
+              if(!registration.enabled) {
+                await supabase.from("studio_notification_preferences").update({push_enabled:false}).eq("user_id",user.id);
+                setPrefs(current=>({...current,"Push notifications":false}));
+                throw new Error(registration.reason || "Push notifications could not be enabled.");
+              }
+            } else {
+              await unregisterStudioPushDevice(user.id);
+            }
+          }
         }
       }
     } catch(e) {
