@@ -415,13 +415,21 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         body: { conversation_id: conversationId, message_id: result.data.id }
       });
       if (assistant.error || assistant.data?.status === "unavailable" || assistant.data?.error) {
-        await supabase.rpc("request_studio_human_handoff", { p_conversation_id: conversationId });
-        setHandoff(true);
-        setNotice("Your message was sent to the studio. Automated replies are unavailable, so the conversation has been passed to the team.");
+        const handoffResult = await supabase.rpc("request_studio_human_handoff", { p_conversation_id: conversationId });
+        if (handoffResult.error) {
+          setNotice("Your message was sent, but automated support is unavailable and the human handoff could not be confirmed. Please retry the handoff.");
+        } else {
+          setHandoff(true);
+          setNotice("Your message was sent to the studio. Automated replies are unavailable, so the conversation has been passed to the team.");
+        }
       } else if (assistant.data?.status === "rate_limited") {
-        await supabase.rpc("request_studio_human_handoff", { p_conversation_id: conversationId });
-        setHandoff(true);
-        setNotice("Your message was sent. Today's automated reply limit has been reached, so the conversation has been passed to the team.");
+        const handoffResult = await supabase.rpc("request_studio_human_handoff", { p_conversation_id: conversationId });
+        if (handoffResult.error) {
+          setNotice("Your message was sent, but today's automated reply limit was reached and the human handoff could not be confirmed. Please retry the handoff.");
+        } else {
+          setHandoff(true);
+          setNotice("Your message was sent. Today's automated reply limit has been reached, so the conversation has been passed to the team.");
+        }
       } else if (assistant.data?.status === "human_handoff") {
         setHandoff(true);
         setNotice("Your message was sent to the studio team for a personal reply.");
