@@ -247,12 +247,15 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   };
 
   const toggleBookingAddOn = (id: string) => {
-    setSelectedAddOnIds(current => {
-      if (current.includes(id)) return current.filter(item => item !== id);
-      if (current.length >= 10) { setNotice("Choose no more than 10 booking extras."); return current; }
+    if (selectedAddOnIds.includes(id)) {
+      setSelectedAddOnIds(current => current.filter(item => item !== id));
+    } else if (selectedAddOnIds.length >= 10) {
+      setNotice("Choose no more than 10 booking extras.");
+      return;
+    } else {
+      setSelectedAddOnIds(current => [...current, id]);
       setNotice("");
-      return [...current, id];
-    });
+    }
     setAvailableSlots([]);
     setSelectedSlotStart("");
   };
