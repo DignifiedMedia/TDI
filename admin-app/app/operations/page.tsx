@@ -5,9 +5,10 @@ import { createClient, type SupabaseClient, type User } from "@supabase/supabase
 
 type Booking = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; client_id: string; category?: { name: string } | null };
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
-type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
+type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };\ntype CorrectionRequest = { id: string; photo_id: string; client_id: string; request_type: string; instructions: string; status: string; created_at: string };
 type PrintOrder = { id: string; status: string; total_kobo: number; delivery_method: string; created_at: string; customer_note: string | null };
-type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };\ntype AvailabilityRule = { weekday: number; opens_at: string; closes_at: string; slot_interval_minutes: number; capacity: number; is_active: boolean };
+type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
+type AvailabilityRule = { weekday: number; opens_at: string; closes_at: string; slot_interval_minutes: number; capacity: number; is_active: boolean };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const bookingStatuses = ["requested", "confirmed", "shot", "editing", "ready", "cancelled"];
 const printStatuses = ["submitted", "quoted", "in_production", "ready_for_collection", "dispatched", "delivered", "cancelled"];
@@ -25,7 +26,13 @@ export default function OperationsPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
-  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);\n  const [availabilityRules, setAvailabilityRules] = useState<AvailabilityRule[]>([]);\n  const [weekday, setWeekday] = useState("1");\n  const [opensAt, setOpensAt] = useState("");\n  const [closesAt, setClosesAt] = useState("");\n  const [slotInterval, setSlotInterval] = useState("30");\n  const [capacity, setCapacity] = useState("1");
+  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);\n  const [correctionRequests, setCorrectionRequests] = useState<CorrectionRequest[]>([]);
+  const [availabilityRules, setAvailabilityRules] = useState<AvailabilityRule[]>([]);
+  const [weekday, setWeekday] = useState("1");
+  const [opensAt, setOpensAt] = useState("");
+  const [closesAt, setClosesAt] = useState("");
+  const [slotInterval, setSlotInterval] = useState("30");
+  const [capacity, setCapacity] = useState("1");
   const [archives, setArchives] = useState<Archive[]>([]);
   const [orders, setOrders] = useState<PrintOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -54,13 +61,15 @@ export default function OperationsPage() {
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
-      supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100),\n      supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday")
+      supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100),
+      supabase.from("studio_availability_rules").select("weekday,opens_at,closes_at,slot_interval_minutes,capacity,is_active").order("weekday"),\n      supabase.from("gallery_correction_requests").select("id,photo_id,client_id,request_type,instructions,status,created_at").in("status",["submitted","in_review","needs_clarification"]).order("created_at",{ascending:true}).limit(100)
     ]);
     if (b.error) setNotice(b.error.message); else setBookings((b.data || []) as unknown as Booking[]);
     if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
     if (o.error) setNotice(o.error.message); else setOrders((o.data || []) as PrintOrder[]);
     if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);
-    if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);\n    if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
+    if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
+    if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);\n    const correctionResult = await supabase.from("gallery_correction_requests").select("id,photo_id,client_id,request_type,instructions,status,created_at").in("status",["submitted","in_review","needs_clarification"]).order("created_at",{ascending:true}).limit(100);\n    if (correctionResult.error) setNotice(correctionResult.error.message); else setCorrectionRequests((correctionResult.data || []) as CorrectionRequest[]);
     setChecked(true);
   }, [supabase, user]);
 
@@ -120,7 +129,7 @@ export default function OperationsPage() {
     else { setNotice("Booking change request " + decision + "."); await load(); }
   };
 
-  const quoteArchive = async (id: string) => {
+  const updateCorrectionStatus = async (id: string, status: string) => {\n    if (!supabase) return;\n    setBusy(true);\n    const { error } = await supabase.from("gallery_correction_requests").update({ status, updated_at: new Date().toISOString() }).eq("id", id);\n    setBusy(false);\n    if (error) setNotice(error.message); else { setNotice("Correction request updated."); await load(); }\n  };\n\n  const quoteArchive = async (id: string) => {
     if (!supabase) return;
     const answer = window.prompt("Quote amount in NGN");
     if (!answer) return;
@@ -208,6 +217,15 @@ export default function OperationsPage() {
               </div>
             : <small style={muted}>Manager approval required</small>}
         </article>) : <p>No pending booking changes.</p>}
+      </section>
+      <section style={card}><h2>Photo correction queue</h2>
+        <p style={muted}>Review client edit requests against the delivered gallery. Keep client instructions attached to the request.</p>
+        {correctionRequests.length ? correctionRequests.map(item => <article key={item.id} style={row}>
+          <div style={{ flex: 1 }}><b>{item.request_type.replace(/_/g," ")} · {item.status.replace(/_/g," ")}</b><p style={muted}>{item.instructions}</p><small>Client {item.client_id} · Photo {item.photo_id}</small><p style={muted}>{new Date(item.created_at).toLocaleString("en-NG")}</p></div>
+          <select style={field} value={item.status} onChange={event => void updateCorrectionStatus(item.id,event.target.value)} disabled={busy}>
+            {["submitted","in_review","needs_clarification","approved","in_progress","completed","declined"].map(status => <option key={status} value={status}>{status.replace(/_/g," ")}</option>)}
+          </select>
+        </article>) : <p>No pending photo corrections.</p>}
       </section>
       <section style={card}><h2>Archive retrieval queue</h2>{archives.length ? archives.map(item => <article key={item.id} style={row}>
         <div style={{ flex: 1 }}><b>{item.status}</b><p style={muted}>{item.description}</p>{item.quoted_amount_kobo ? <small>Quote: {money(item.quoted_amount_kobo)}</small> : null}</div>
