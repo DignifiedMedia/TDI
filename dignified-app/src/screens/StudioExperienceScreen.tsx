@@ -6,7 +6,8 @@ import { useAuth } from "../auth/AuthProvider";
 
 type Mode = "booking" | "gallery" | "chat" | "profile";
 type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
-type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; discount_kobo: number; notes: string | null; category?: { name: string } | null };
+type StudioAddOn = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; extra_duration_minutes: number };
+type Booking = { id: string; starts_at: string; ends_at: string; status: string; total_kobo: number; deposit_due_kobo: number; discount_kobo: number; add_on_total_kobo: number; add_on_duration_minutes: number; notes: string | null; category?: { name: string } | null; add_ons?: { add_on_name: string; price_kobo: number; extra_duration_minutes: number }[] };
 type MembershipTier = { id: string; code: string; name: string; min_completed_sessions: number; coin_bonus_percent: number; benefits: string[] };
 type ReferralRow = { id: string; status: string; referrer_user_id: string; referred_user_id: string; referrer_reward_coins: number; referred_reward_coins: number; created_at: string };
 type VoucherReservation = { id: string; voucher_code: string; discount_type: string; discount_value: number; discount_kobo: number; reserved_until: string };
@@ -32,6 +33,8 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [categories, setCategories] = useState<Category[]>([]);
+  const [addOns, setAddOns] = useState<StudioAddOn[]>([]);
+  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);
   const [rescheduleBookingId, setRescheduleBookingId] = useState("");
@@ -83,13 +86,15 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const loadBookings = useCallback(async () => {
     if (!supabase || !user) return;
-    const [cats, rows, payments, changes] = await Promise.all([
+    const [cats, extras, rows, payments, changes] = await Promise.all([
       supabase.from("session_categories").select("id,name,description,price_kobo,deposit_kobo,duration_minutes").eq("brand", "studio").eq("is_active", true).order("name"),
-      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,notes,category:session_categories(name)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
+      supabase.from("studio_add_ons").select("id,name,description,price_kobo,deposit_kobo,extra_duration_minutes").eq("is_active", true).order("name"),
+      supabase.from("bookings").select("id,starts_at,ends_at,status,total_kobo,deposit_due_kobo,discount_kobo,add_on_total_kobo,add_on_duration_minutes,notes,category:session_categories(name),add_ons:studio_booking_add_ons(add_on_name,price_kobo,extra_duration_minutes)").eq("client_id", user.id).eq("brand", "studio").order("starts_at", { ascending: false }).limit(30),
       supabase.from("payments").select("id,booking_id,amount_kobo,provider_reference,verified_at,status").eq("payer_id", user.id).eq("brand", "studio").eq("status", "success"),
       supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,status,staff_note").eq("client_id", user.id).order("created_at", { ascending: false }).limit(50)
     ]);
     if (cats.error) setNotice(cats.error.message); else setCategories((cats.data || []) as Category[]);
+    if (extras.error) setNotice(extras.error.message); else setAddOns((extras.data || []) as StudioAddOn[]);
     if (!payments.error) {
       setPaidBookingIds((payments.data || []).map((row: any) => row.booking_id).filter(Boolean));
       setBookingReceipts((payments.data || []).filter((row: any) => row.booking_id).map((row: any) => ({ id: row.id, booking_id: row.booking_id, amount_kobo: Number(row.amount_kobo), provider_reference: row.provider_reference, verified_at: row.verified_at })));
@@ -201,7 +206,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     if (!supabase || !categoryId) { setNotice("Choose a studio package first."); return; }
     if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(shootDate)) { setNotice("Enter a date as YYYY-MM-DD first."); return; }
     setBusy(true); setNotice(""); setAvailableSlots([]); setSelectedSlotStart("");
-    const result = await supabase.rpc("get_studio_available_slots", { p_category_id: categoryId, p_date: shootDate });
+    const result = await supabase.rpc("get_studio_available_slots", { p_category_id: categoryId, p_date: shootDate, p_add_on_ids: selectedAddOnIds });
     setBusy(false);
     if (result.error) setNotice(result.error.message);
     else {
@@ -247,7 +252,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     const startsAt = new Date(selectedSlotStart);
     if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) { setNotice("That studio slot has expired. Check availability again."); return; }
     setBusy(true); setNotice("");
-    const result = await supabase.rpc("request_studio_booking", { p_category_id: categoryId, p_starts_at: startsAt.toISOString(), p_notes: bookingNotes.trim() || null });
+    const result = await supabase.rpc("request_studio_booking", { p_category_id: categoryId, p_starts_at: startsAt.toISOString(), p_notes: bookingNotes.trim() || null, p_add_on_ids: selectedAddOnIds });
     setBusy(false);
     if (result.error) setNotice(result.error.message);
     else { setBookingNotes(""); setNotice("Booking request sent. Your date is not confirmed until the studio accepts it."); await loadBookings(); }
@@ -469,6 +474,16 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         {!!item.description && <Text style={s.copy}>{item.description}</Text>}
         <Text style={s.small}>Deposit {money(Number(item.deposit_kobo))} · {item.duration_minutes} minutes</Text>
       </Pressable>) : <View style={s.card}><Text style={s.cardTitle}>Packages not published yet</Text><Text style={s.copy}>The studio team will publish categories and prices here.</Text></View>}
+      <Text style={s.section}>OPTIONAL EXTRAS</Text>
+      {addOns.length ? addOns.map(extra => {
+        const selected = selectedAddOnIds.includes(extra.id);
+        return <Pressable key={extra.id} onPress={() => { setSelectedAddOnIds(ids => selected ? ids.filter(id => id !== extra.id) : [...ids, extra.id]); setAvailableSlots([]); setSelectedSlotStart(""); }} style={[s.card, selected && s.selected]}>
+          <View style={s.row}><Text style={s.cardTitle}>{selected ? "✓ " : "＋ "}{extra.name}</Text><Text style={s.price}>{money(Number(extra.price_kobo))}</Text></View>
+          {!!extra.description && <Text style={s.copy}>{extra.description}</Text>}
+          <Text style={s.small}>Additional deposit {money(Number(extra.deposit_kobo))}{extra.extra_duration_minutes ? " · +" + extra.extra_duration_minutes + " minutes" : ""}</Text>
+        </Pressable>;
+      }) : <Text style={s.copy}>No optional extras are available at the moment.</Text>}
+      {!!selectedAddOnIds.length && <Text style={s.small}>Selected extras: {money(addOns.filter(item => selectedAddOnIds.includes(item.id)).reduce((sum,item)=>sum+Number(item.price_kobo),0))} · {addOns.filter(item => selectedAddOnIds.includes(item.id)).reduce((sum,item)=>sum+Number(item.extra_duration_minutes),0)} additional minutes</Text>}
       <Text style={s.section}>REQUEST A DATE</Text>
       <TextInput value={shootDate} onChangeText={value => { setShootDate(value); setAvailableSlots([]); setSelectedSlotStart(""); }} placeholder="Date · YYYY-MM-DD" style={s.input} />
       <Button label="Check available times" onPress={() => void checkAvailability()} disabled={!categoryId || !shootDate} />
@@ -487,7 +502,8 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       {bookings.length ? bookings.map(booking => <View key={booking.id} style={s.card}>
         <Text style={s.cardTitle}>{booking.category?.name || "Studio session"}</Text><Text style={s.copy}>{dateLabel(booking.starts_at)} · {statusText[booking.status] || booking.status}</Text>
         <View style={s.timeline}>{journey.map((step,index) => <View key={step} style={s.timelineRow}><View style={[s.dot, journey.indexOf(booking.status) >= index && s.dotActive]} /><Text style={s.small}>{statusText[step]}</Text></View>)}</View>
-        <Text style={s.small}>Package {money(Number(booking.total_kobo))} · Deposit {money(Number(booking.deposit_due_kobo))}</Text>
+        <Text style={s.small}>Booking total {money(Number(booking.total_kobo))} · Deposit {money(Number(booking.deposit_due_kobo))}</Text>
+        {!!booking.add_ons?.length && <View style={s.addOnSummary}><Text style={s.small}>Selected extras</Text>{booking.add_ons.map(extra => <Text key={extra.add_on_name} style={s.small}>• {extra.add_on_name} · {money(Number(extra.price_kobo))}</Text>)}</View>}
         {Number(booking.discount_kobo || 0) > 0 && <Text style={s.small}>Voucher saving: {money(Number(booking.discount_kobo))} · applied to this booking</Text>}
         {booking.status === "confirmed" && Number(booking.deposit_due_kobo) > 0 && !paidBookingIds.includes(booking.id)
           ? <Button label={bookingPayment?.booking_id === booking.id ? "Verify deposit payment" : "Pay deposit " + money(Number(booking.deposit_due_kobo))}
