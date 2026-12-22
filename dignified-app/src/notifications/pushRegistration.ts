@@ -35,6 +35,9 @@ export async function registerStudioPushDevice(userId: string): Promise<PushRegi
       permission = await Notifications.requestPermissionsAsync();
     }
     if (permission.status !== "granted") {
+      await unregisterStudioPushDevice(userId).catch(() => {});
+      await getSupabaseClient().from("studio_notification_preferences")
+        .update({ push_enabled: false }).eq("user_id", userId);
       return { enabled: false, reason: "Allow notifications in your device settings to enable push alerts." };
     }
 
