@@ -415,10 +415,15 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         body: { conversation_id: conversationId, message_id: result.data.id }
       });
       if (assistant.error || assistant.data?.status === "unavailable" || assistant.data?.error) {
-        setNotice("Your message was sent to the studio. The automated assistant is unavailable right now; a team member can still reply.");
+        await supabase.rpc("request_studio_human_handoff", { p_conversation_id: conversationId });
+        setHandoff(true);
+        setNotice("Your message was sent to the studio. Automated replies are unavailable, so the conversation has been passed to the team.");
       } else if (assistant.data?.status === "rate_limited") {
-        setNotice("Your message was sent. Today's automated reply limit has been reached; a studio representative can still help.");
+        await supabase.rpc("request_studio_human_handoff", { p_conversation_id: conversationId });
+        setHandoff(true);
+        setNotice("Your message was sent. Today's automated reply limit has been reached, so the conversation has been passed to the team.");
       } else if (assistant.data?.status === "human_handoff") {
+        setHandoff(true);
         setNotice("Your message was sent to the studio team for a personal reply.");
       }
     }
