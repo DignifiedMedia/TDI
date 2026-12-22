@@ -20,6 +20,7 @@ export default function OperationsPage() {
   }, []);
   const [user, setUser] = useState<User | null>(null);
   const [authorised, setAuthorised] = useState(false);
+  const [staffRole, setStaffRole] = useState("");
   const [checked, setChecked] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -47,6 +48,7 @@ export default function OperationsPage() {
       return;
     }
     setAuthorised(true);
+    setStaffRole(membership.role);
     const [b, a, o, p, changes] = await Promise.all([
       supabase.from("bookings").select("id,starts_at,status,total_kobo,deposit_due_kobo,notes,client_id,category:session_categories(name)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
@@ -159,10 +161,12 @@ export default function OperationsPage() {
             <p style={muted}>Client {item.client_id} · {item.proposed_starts_at ? "Requested: " + new Date(item.proposed_starts_at).toLocaleString("en-NG") : "No replacement date requested"}</p>
             {item.customer_note ? <small>{item.customer_note}</small> : null}
           </div>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button style={button} onClick={() => void reviewBookingChange(item.id,"approved")} disabled={busy}>Approve</button>
-            <button style={{ ...button, background: "#E9EBEF" }} onClick={() => void reviewBookingChange(item.id,"rejected")} disabled={busy}>Decline</button>
-          </div>
+          {["owner","manager"].includes(staffRole)
+            ? <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button style={button} onClick={() => void reviewBookingChange(item.id,"approved")} disabled={busy}>Approve</button>
+                <button style={{ ...button, background: "#E9EBEF" }} onClick={() => void reviewBookingChange(item.id,"rejected")} disabled={busy}>Decline</button>
+              </div>
+            : <small style={muted}>Manager approval required</small>}
         </article>) : <p>No pending booking changes.</p>}
       </section>
       <section style={card}><h2>Archive retrieval queue</h2>{archives.length ? archives.map(item => <article key={item.id} style={row}>
