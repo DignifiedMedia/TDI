@@ -411,7 +411,7 @@ export default function OperationsPage() {
     const etaInput = window.prompt("Estimated delivery date (YYYY-MM-DD, optional)", order.estimated_delivery_at?.slice(0,10) || "");
     if (etaInput === null) return;
     const eta = etaInput.trim();
-    if (eta && (!/^\\d{4}-\\d{2}-\\d{2}$/.test(eta) || Number.isNaN(new Date(eta + "T12:00:00").getTime()))) {
+    if (eta && (!/^\d{4}-\d{2}-\d{2}$/.test(eta) || Number.isNaN(new Date(eta + "T12:00:00").getTime()))) {
       setNotice("Enter the estimated delivery date in YYYY-MM-DD format.");
       return;
     }
@@ -477,13 +477,15 @@ export default function OperationsPage() {
       .createSignedUrl(template.asset_path,300,{download:template.asset_file_name || true});
     setBusy(false);
     if (error || !data?.signedUrl) { setNotice(error?.message || "Cover artwork could not be opened."); return; }
-    window.open(data.signedUrl,"_blank","noopener,noreferrer");
+    window.location.assign(data.signedUrl);
   };
 
   const toggleCoverTemplate = async (template: CoverTemplate) => {
     if (!supabase || !["owner","manager"].includes(staffRole)) return;
     setBusy(true);
-    const { error } = await supabase.from("cover_templates").update({is_active:!template.is_active}).eq("id",template.id);
+    const { error } = await supabase.rpc("set_studio_cover_template_active", {
+      p_template_id:template.id,p_is_active:!template.is_active
+    });
     setBusy(false);
     if (error) setNotice(error.message); else { setNotice("Cover template visibility updated."); await load(); }
   };
