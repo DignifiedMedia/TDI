@@ -14,3 +14,6 @@ verify_jwt = false
 
 [functions.event-gallery]
 verify_jwt = false
+
+[functions.customer-retention-worker]
+verify_jwt = false
