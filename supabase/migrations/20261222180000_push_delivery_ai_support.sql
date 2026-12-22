@@ -133,7 +133,7 @@ alter table public.messages
   add column if not exists assistant_model text;
 
 update public.messages m
-set sender_kind=case when m.sender_id=c.client_id then 'customer' else 'staff' end
+set sender_kind=case when m.sender_id is null then 'system' when m.sender_id=c.client_id then 'customer' else 'staff' end
 from public.conversations c
 where c.id=m.conversation_id;
 
@@ -337,3 +337,10 @@ drop trigger if exists studio_conversation_last_message_touch on public.messages
 create trigger studio_conversation_last_message_touch
 after insert on public.messages
 for each row execute function public.touch_studio_conversation_last_message();
+
+-- The server-side Edge Functions use service_role for private queue/device/chat operations.
+grant select, insert, update on public.messages to service_role;
+grant select, update on public.conversations to service_role;
+grant select, insert, update on public.studio_notifications to service_role;
+grant select, insert, update, delete on public.studio_push_devices to service_role;
+grant select, insert, update on public.studio_ai_support_usage to service_role;
