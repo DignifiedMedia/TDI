@@ -55,3 +55,8 @@ end;
 $$;
 revoke all on function public.request_gallery_correction(uuid,uuid,text,text) from public;
 grant execute on function public.request_gallery_correction(uuid,uuid,text,text) to authenticated;
+
+create policy gallery_correction_requests_staff_update on public.gallery_correction_requests
+  for update to authenticated using (public.is_studio_operations_staff())
+  with check (public.is_studio_operations_staff());
+grant update on public.gallery_correction_requests to authenticated;
