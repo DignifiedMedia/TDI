@@ -264,13 +264,13 @@ as $$
 declare
   recipient uuid;
 begin
-  if new.sender_kind not in ('staff','assistant') or new.body is null then return new; end if;
+  if new.sender_kind <> 'staff' or new.body is null then return new; end if;
   select c.client_id into recipient from public.conversations c
     where c.id=new.conversation_id and c.brand='studio';
   if recipient is null then return new; end if;
   insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
   values(recipient,'new_message',
-    case when new.sender_kind='assistant' then 'Dignified Media support replied' else 'The studio team replied' end,
+    'The studio team replied',
     left(new.body,180), '/',format('support-message:%s',new.id))
   on conflict (dedupe_key) do nothing;
   return new;
