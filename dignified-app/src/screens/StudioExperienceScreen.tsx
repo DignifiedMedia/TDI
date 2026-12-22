@@ -166,7 +166,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const checkAvailability = async () => {
     if (!supabase || !categoryId) { setNotice("Choose a studio package first."); return; }
     if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(shootDate)) { setNotice("Enter a date as YYYY-MM-DD first."); return; }
-    setBusy(true); setNotice(""); setAvailableSlots([]);
+    setBusy(true); setNotice(""); setAvailableSlots([]); setSelectedSlotStart("");
     const result = await supabase.rpc("get_studio_available_slots", { p_category_id: categoryId, p_date: shootDate });
     setBusy(false);
     if (result.error) setNotice(result.error.message);
@@ -360,7 +360,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     {props.mode === "booking" && <>
       <Header title="Book your session" subtitle="Choose a studio package and request a date. Staff confirm the booking after checking availability." /><Notice />
       <Text style={s.section}>STUDIO PACKAGES</Text>
-      {categories.length ? categories.map(item => <Pressable key={item.id} onPress={() => setCategoryId(item.id)} style={[s.card, categoryId === item.id && s.selected]}>
+      {categories.length ? categories.map(item => <Pressable key={item.id} onPress={() => { setCategoryId(item.id); setAvailableSlots([]); setSelectedSlotStart(""); }} style={[s.card, categoryId === item.id && s.selected]}>
         <View style={s.row}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.price}>{money(Number(item.price_kobo))}</Text></View>
         {!!item.description && <Text style={s.copy}>{item.description}</Text>}
         <Text style={s.small}>Deposit {money(Number(item.deposit_kobo))} · {item.duration_minutes} minutes</Text>
