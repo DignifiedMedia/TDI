@@ -27,6 +27,11 @@ begin
   end if;
 end $$;
 
+-- Do not push historical inbox items when native delivery is first enabled.
+update public.studio_notifications
+set push_status='suppressed',push_error='Created before native push delivery was enabled'
+where push_status='pending';
+
 create index if not exists studio_notifications_push_queue_idx
   on public.studio_notifications(scheduled_for,created_at)
   where push_status in ('pending','failed');
