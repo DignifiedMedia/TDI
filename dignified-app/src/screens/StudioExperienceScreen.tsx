@@ -31,6 +31,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [changeDate, setChangeDate] = useState("");
   const [changeTime, setChangeTime] = useState("10:00");
   const [changeNote, setChangeNote] = useState("");\n  const [availableSlots, setAvailableSlots] = useState<AvailableSlot[]>([]);
+  const [selectedSlotStart, setSelectedSlotStart] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [shootDate, setShootDate] = useState("");
   const [shootTime, setShootTime] = useState("10:00");
@@ -208,9 +209,9 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const requestBooking = async () => {
     if (!supabase || !categoryId) return;
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(shootDate) || !/^\d{2}:\d{2}$/.test(shootTime)) { setNotice("Enter a date as YYYY-MM-DD and time as HH:MM."); return; }
-    const startsAt = new Date(shootDate + "T" + shootTime + ":00");
-    if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) { setNotice("Choose a future date and time."); return; }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(shootDate) || !selectedSlotStart) { setNotice("Check availability and select an available studio time first."); return; }
+    const startsAt = new Date(selectedSlotStart);
+    if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) { setNotice("That studio slot has expired. Check availability again."); return; }
     setBusy(true); setNotice("");
     const result = await supabase.rpc("request_studio_booking", { p_category_id: categoryId, p_starts_at: startsAt.toISOString(), p_notes: bookingNotes.trim() || null });
     setBusy(false);
@@ -365,12 +366,12 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         <Text style={s.small}>Deposit {money(Number(item.deposit_kobo))} · {item.duration_minutes} minutes</Text>
       </Pressable>) : <View style={s.card}><Text style={s.cardTitle}>Packages not published yet</Text><Text style={s.copy}>The studio team will publish categories and prices here.</Text></View>}
       <Text style={s.section}>REQUEST A DATE</Text>
-      <TextInput value={shootDate} onChangeText={value => { setShootDate(value); setAvailableSlots([]); }} placeholder="Date · YYYY-MM-DD" style={s.input} />
+      <TextInput value={shootDate} onChangeText={value => { setShootDate(value); setAvailableSlots([]); setSelectedSlotStart(""); }} placeholder="Date · YYYY-MM-DD" style={s.input} />
       <Button label="Check available times" onPress={() => void checkAvailability()} disabled={!categoryId || !shootDate} />
       {availableSlots.length > 0 && <View style={s.slotGrid}>
         {availableSlots.map(slot => {
           const time = new Date(slot.starts_at).toLocaleTimeString("en-GB", { timeZone: "Africa/Lagos", hour: "2-digit", minute: "2-digit", hour12: false });
-          return <Pressable key={slot.starts_at} onPress={() => setShootTime(time)} style={[s.slot, shootTime === time && s.slotSelected]}>
+          return <Pressable key={slot.starts_at} onPress={() => { setShootTime(time); setSelectedSlotStart(slot.starts_at); }} style={[s.slot, selectedSlotStart === slot.starts_at && s.slotSelected]}>
             <Text style={s.slotText}>{time}</Text><Text style={s.slotCapacity}>{slot.remaining_capacity} left</Text>
           </Pressable>;
         })}
