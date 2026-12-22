@@ -302,3 +302,31 @@ drop trigger if exists studio_payment_success_notification on public.payments;
 create trigger studio_payment_success_notification
 after insert or update of status on public.payments
 for each row execute function public.notify_studio_payment_success();
+
+-- A live support inbox should sort by the most recent reply, not conversation creation time.
+alter table public.conversations
+  add column if not exists last_message_at timestamptz not null default now();
+update public.conversations c
+set last_message_at=coalesce(
+  (select max(m.created_at) from public.messages m where m.conversation_id=c.id),
+  c.created_at
+);
+create index if not exists studio_conversations_last_message_idx
+  on public.conversations(brand,last_message_at desc);
+
+create or replace function public.touch_studio_conversation_last_message()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+begin
+  update public.conversations
+    set last_message_at=new.created_at
+    where id=new.conversation_id and brand='studio';
+  return new;
+end;
+$$;
+revoke all on function public.touch_studio_conversation_last_message() from public, anon, authenticated;
+drop trigger if exists studio_conversation_last_message_touch on public.messages;
+create trigger studio_conversation_last_message_touch
+after insert on public.messages
+for each row execute function public.touch_studio_conversation_last_message();
