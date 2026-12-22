@@ -184,7 +184,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
         setNotice("Enter the requested date as YYYY-MM-DD and time as HH:MM.");
         return;
       }
-      const date = new Date(changeDate + "T" + changeTime + ":00");
+      const date = new Date(changeDate + "T" + changeTime + ":00+01:00");
       if (!Number.isFinite(date.getTime()) || date.getTime() <= Date.now()) {
         setNotice("Choose a future date and time.");
         return;
@@ -398,7 +398,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
             <Pressable onPress={() => { setRescheduleBookingId(rescheduleBookingId === booking.id ? "" : booking.id); setChangeNote(""); }}><Text style={s.link}>{rescheduleBookingId === booking.id ? "Close reschedule" : "Request reschedule"}</Text></Pressable>
             {rescheduleBookingId === booking.id && <>
               <TextInput value={changeDate} onChangeText={setChangeDate} placeholder="New date · YYYY-MM-DD" style={s.input} />
-              <TextInput value={changeTime} onChangeText={setChangeTime} placeholder="New time · HH:MM" style={s.input} />
+              <TextInput value={changeTime} onChangeText={setChangeTime} placeholder="New time · HH:MM WAT" style={s.input} />
               <TextInput value={changeNote} onChangeText={setChangeNote} placeholder="Reason or preferred details (optional)" style={s.input} />
               <Button label="Send reschedule request" onPress={() => void requestBookingChange(booking.id,"reschedule")} disabled={!changeDate || !changeTime} />
             </>}
