@@ -556,7 +556,10 @@ export default function OperationsPage() {
     <section style={main}><p style={{ color: "#92743C", letterSpacing: 2, fontSize: 11 }}>DIGNIFIED MEDIA · OPERATIONS</p><h1 style={{ fontFamily: "Georgia,serif", fontWeight: 400, color: "#101D35" }}>Client studio workflow</h1>
       {!!notice && <p style={noticeStyle}>{notice}</p>}
       <section style={card} id="customer-support">
-        <h2>Customer support inbox</h2>
+        <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}>
+          <h2 style={{margin:0}}>Customer support inbox</h2>
+          <button style={button} onClick={()=>void load()} disabled={busy}>Refresh inbox</button>
+        </div>
         <p style={muted}>Reply to customer conversations, handle human handoffs and close a handoff when the issue is resolved. AI-generated messages are labelled in the conversation.</p>
         <div style={{display:"grid",gridTemplateColumns:"minmax(220px,0.8fr) minmax(300px,1.4fr)",gap:16}}>
           <div style={{maxHeight:520,overflowY:"auto"}}>
