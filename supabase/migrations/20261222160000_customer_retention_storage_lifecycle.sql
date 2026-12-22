@@ -88,8 +88,6 @@ drop policy if exists studio_notifications_read_own on public.studio_notificatio
 create policy studio_notifications_read_own on public.studio_notifications
   for select to authenticated using (user_id = (select auth.uid()));
 drop policy if exists studio_notifications_update_own on public.studio_notifications;
-create policy studio_notifications_update_own on public.studio_notifications
-  for update to authenticated using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()));
 
 create or replace function public.mark_studio_notification_read(p_notification_id uuid)
 returns boolean
