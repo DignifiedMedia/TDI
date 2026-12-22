@@ -198,7 +198,7 @@ begin
   select code into new_code from public.studio_referral_codes where user_id=actor;
   if new_code is not null then return new_code; end if;
   loop
-    new_code:=upper(substr(encode(public.gen_random_bytes(8),'hex'),1,10));
+    new_code:=upper(substr(replace(gen_random_uuid()::text,'-',''),1,10));
     begin
       insert into public.studio_referral_codes(user_id,code) values(actor,new_code);
       return new_code;
