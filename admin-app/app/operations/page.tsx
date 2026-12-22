@@ -7,7 +7,8 @@ type Booking = { id: string; starts_at: string; status: string; total_kobo: numb
 type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
 type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
 type CorrectionRequest = { id: string; photo_id: string; client_id: string; request_type: string; instructions: string; status: string; created_at: string };
-type PrintOrder = { id: string; status: string; total_kobo: number; delivery_method: string; created_at: string; customer_note: string | null; tracking_reference?: string | null; fulfillment_note?: string | null; fulfilled_at?: string | null };\ntype Photographer = { user_id: string; role: string };
+type PrintOrder = { id: string; status: string; total_kobo: number; delivery_method: string; created_at: string; customer_note: string | null; tracking_reference?: string | null; fulfillment_note?: string | null; fulfilled_at?: string | null };
+type Photographer = { user_id: string; role: string };
 type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
 type AvailabilityRule = { weekday: number; opens_at: string; closes_at: string; slot_interval_minutes: number; capacity: number; is_active: boolean };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
@@ -26,7 +27,8 @@ export default function OperationsPage() {
   const [checked, setChecked] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [bookings, setBookings] = useState<Booking[]>([]);\n  const [photographers, setPhotographers] = useState<Photographer[]>([]);
+  const [bookings, setBookings] = useState<Booking[]>([]);
+  const [photographers, setPhotographers] = useState<Photographer[]>([]);
   const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);
   const [correctionRequests, setCorrectionRequests] = useState<CorrectionRequest[]>([]);
   const [availabilityRules, setAvailabilityRules] = useState<AvailabilityRule[]>([]);
@@ -69,7 +71,9 @@ export default function OperationsPage() {
     if (b.error) setNotice(b.error.message); else setBookings((b.data || []) as unknown as Booking[]);
     if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
     if (o.error) setNotice(o.error.message); else setOrders((o.data || []) as PrintOrder[]);
-    if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);\n    const photographerResult = await supabase.from("staff_memberships").select("user_id,role").eq("brand","studio").in("role",["photographer","owner","manager"]).order("role");\n    if (photographerResult.error) setNotice(photographerResult.error.message); else setPhotographers((photographerResult.data || []) as Photographer[]);
+    if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);
+    const photographerResult = await supabase.from("staff_memberships").select("user_id,role").eq("brand","studio").in("role",["photographer","owner","manager"]).order("role");
+    if (photographerResult.error) setNotice(photographerResult.error.message); else setPhotographers((photographerResult.data || []) as Photographer[]);
     if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
     if (hours.error) setNotice(hours.error.message); else setAvailabilityRules((hours.data || []) as AvailabilityRule[]);
     const correctionResult = await supabase.from("gallery_correction_requests").select("id,photo_id,client_id,request_type,instructions,status,created_at").in("status",["submitted","in_review","needs_clarification"]).order("created_at",{ascending:true}).limit(100);
@@ -92,7 +96,15 @@ export default function OperationsPage() {
     setBusy(false);
     if (error) setNotice(error.message); else setUser(data.user);
   };
-  const assignPhotographer = async (bookingId: string, photographerId: string) => {\n    if (!supabase || !["owner","manager"].includes(staffRole)) return;\n    setBusy(true);\n    const { error } = await supabase.rpc("assign_studio_photographer", { p_booking_id: bookingId, p_photographer_id: photographerId || null });\n    setBusy(false);\n    if (error) setNotice(error.message); else { setNotice("Photographer assignment updated."); await load(); }\n  };\n\n  const updateBooking = async (id: string, status: string) => {
+  const assignPhotographer = async (bookingId: string, photographerId: string) => {
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("assign_studio_photographer", { p_booking_id: bookingId, p_photographer_id: photographerId || null });
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice("Photographer assignment updated."); await load(); }
+  };
+
+  const updateBooking = async (id: string, status: string) => {
     if (!supabase) return;
     setBusy(true);
     const { error } = await supabase.from("bookings").update({ status }).eq("id", id).eq("brand", "studio");
@@ -175,7 +187,19 @@ export default function OperationsPage() {
     setBusy(false);
     if (error) setNotice(error.message); else await load();
   };
-  const updatePrintFulfilment = async (order: PrintOrder) => {\n    if (!supabase || !["owner","manager","support_agent"].includes(staffRole)) return;\n    const tracking = window.prompt("Tracking reference (leave blank if not dispatched)", order.tracking_reference || "");\n    if (tracking === null) return;\n    const note = window.prompt("Fulfilment note for staff", order.fulfillment_note || "");\n    if (note === null) return;\n    setBusy(true);\n    const { error } = await supabase.from("studio_print_orders").update({ tracking_reference: tracking.trim() || null, fulfillment_note: note.trim() || null, updated_by: user?.id, updated_at: new Date().toISOString() }).eq("id", order.id);\n    setBusy(false);\n    if (error) setNotice(error.message); else { setNotice("Print fulfilment details saved."); await load(); }\n  };\n\n  const updatePrintStatus = async (id: string, status: string) => {
+  const updatePrintFulfilment = async (order: PrintOrder) => {
+    if (!supabase || !["owner","manager","support_agent"].includes(staffRole)) return;
+    const tracking = window.prompt("Tracking reference (leave blank if not dispatched)", order.tracking_reference || "");
+    if (tracking === null) return;
+    const note = window.prompt("Fulfilment note for staff", order.fulfillment_note || "");
+    if (note === null) return;
+    setBusy(true);
+    const { error } = await supabase.from("studio_print_orders").update({ tracking_reference: tracking.trim() || null, fulfillment_note: note.trim() || null, updated_by: user?.id, updated_at: new Date().toISOString() }).eq("id", order.id);
+    setBusy(false);
+    if (error) setNotice(error.message); else { setNotice("Print fulfilment details saved."); await load(); }
+  };
+
+  const updatePrintStatus = async (id: string, status: string) => {
     if (!supabase) return;
     setBusy(true);
     const { error } = await supabase.from("studio_print_orders").update({ status, fulfilled_at: status === "delivered" ? new Date().toISOString() : null, updated_by: user?.id, updated_at: new Date().toISOString() }).eq("id", id);
