@@ -1,11 +1,32 @@
-import React from "react";
-import { Stack } from "expo-router";
+import React, { useEffect } from "react";
+import { Stack, useRouter } from "expo-router";
+import * as Notifications from "expo-notifications";
 import { AuthProvider } from "../src/auth/AuthProvider";
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldShowAlert: true,
+    shouldPlaySound: true,
+    shouldSetBadge: false
+  })
+});
 
 // React Native 0.76 is paired with React 18; Expo Router's transitive React 19
 // type declaration can otherwise make Stack fail JSX type-checking in this monorepo.
 const RouterStack = Stack as unknown as React.ComponentType<any>;
 
+function NotificationNavigation() {
+  const router = useRouter();
+  useEffect(() => {
+    const subscription = Notifications.addNotificationResponseReceivedListener(() => {
+      // The app's customer experience is a tabbed screen inside the root route.
+      router.replace("/");
+    });
+    return () => subscription.remove();
+  }, [router]);
+  return null;
+}
+
 export default function RootLayout() {
-  return <AuthProvider><RouterStack screenOptions={{ headerShown: false }} /></AuthProvider>;
+  return <AuthProvider><NotificationNavigation /><RouterStack screenOptions={{ headerShown: false }} /></AuthProvider>;
 }
