@@ -28,7 +28,9 @@
     "expo-asset": "~11.0.5",
     "@babel/runtime": "^7.25.0",
     "expo-modules-autolinking": "2.0.8",
-    "expo-modules-core": "2.2.3"
+    "expo-modules-core": "2.2.3",
+    "expo-device": "~7.0.2",
+    "expo-notifications": "~0.29.14"
   },
   "devDependencies": {
     "@types/react": "~18.3.12",
