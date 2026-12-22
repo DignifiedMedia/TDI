@@ -12,7 +12,7 @@ type BookingReceipt = { id: string; booking_id: string; amount_kobo: number; pro
 type AvailableSlot = { starts_at: string; ends_at: string; remaining_capacity: number };
 type Gallery = { id: string; title: string; delivered_at: string | null };
 type Photo = { id: string; preview_url?: string | null; created_at: string };
-type Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };
+type Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };\ntype PrintOrder = { id: string; status: string; total_kobo: number; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
 type Message = { id: string; sender_id: string | null; body: string | null; created_at: string };
 const C = theme.colors;
@@ -52,7 +52,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const [correctionPhotoId, setCorrectionPhotoId] = useState("");
   const [correctionType, setCorrectionType] = useState<"retouch" | "crop" | "colour" | "remove_object" | "other">("retouch");
   const [correctionInstructions, setCorrectionInstructions] = useState("");
-  const [printProducts, setPrintProducts] = useState<any[]>([]);
+  const [printProducts, setPrintProducts] = useState<any[]>([]);\n  const [printOrders, setPrintOrders] = useState<PrintOrder[]>([]);
   const [coinBalance, setCoinBalance] = useState(0);
   const [coinHistory, setCoinHistory] = useState<any[]>([]);
   const [archiveRequests, setArchiveRequests] = useState<any[]>([]);
@@ -109,14 +109,14 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(10),
       supabase.from("storage_plans").select("id,name,description,price_kobo,billing_interval_days,storage_limit_bytes,retention_days").eq("is_active", true).order("price_kobo"),
       supabase.from("storage_subscriptions").select("id,status,ends_at,plan:storage_plans(name,storage_limit_bytes,retention_days)").eq("user_id", user.id).order("ends_at", { ascending: false }).limit(5),
-      supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category")
+      supabase.from("cover_templates").select("id,title,subtitle,category,background_color,accent_color").eq("is_active", true).order("category"),\n      supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20)
     ]);
     if (!wallet.error) setCoinBalance(wallet.data?.balance || 0);
     if (!ledger.error) setCoinHistory(ledger.data || []);
     if (!archives.error) setArchiveRequests(archives.data || []);
     if (!storage.error) setPlans(storage.data || []);
     if (!subs.error) setSubscriptions(subs.data || []);
-    if (!covers.error) setTemplates(covers.data || []);
+    if (!covers.error) setTemplates(covers.data || []);\n    const printResult = await supabase.from("studio_print_orders").select("id,status,total_kobo,tracking_reference,fulfillment_note,fulfilled_at,created_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);\n    if (!printResult.error) setPrintOrders((printResult.data || []) as PrintOrder[]);
   }, [supabase, user]);
 
   const loadChat = useCallback(async () => {
@@ -490,6 +490,15 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
       <Text style={s.section}>STORAGE PLANS</Text>
       {plans.length ? plans.map(plan => <View key={plan.id} style={s.card}><Text style={s.cardTitle}>{plan.name}</Text><Text style={s.copy}>{plan.description || "Secure storage for eligible studio photographs."}</Text><Text style={s.price}>{money(Number(plan.price_kobo))} / {plan.billing_interval_days} days</Text><Text style={s.small}>{(Number(plan.storage_limit_bytes)/(1024**3)).toFixed(1)} GB · {plan.retention_days} days retention</Text><Button label="Subscribe securely" onPress={() => void purchaseService("storage_subscription",plan.id)} /></View>) : <Text style={s.copy}>Storage plans appear here when the studio publishes approved prices and terms.</Text>}
       {subscriptions.map(row => <View key={row.id} style={s.rowCard}><Text style={s.cardTitle}>{row.plan?.name || "Storage plan"} · {row.status}</Text><Text style={s.small}>Until {dateLabel(row.ends_at)}</Text></View>)}
+      <Text style={s.section}>PRINT ORDER TRACKING</Text>
+      {printOrders.length ? printOrders.map(order => <View key={order.id} style={s.rowCard}>
+        <View style={s.grow}><Text style={s.cardTitle}>{money(order.total_kobo)} · {order.status.replace(/_/g," ")}</Text>
+          <Text style={s.small}>Order placed {dateLabel(order.created_at)}</Text>
+          {order.tracking_reference ? <Text style={s.small}>Tracking reference: {order.tracking_reference}</Text> : null}
+          {order.fulfillment_note ? <Text style={s.small}>{order.fulfillment_note}</Text> : null}
+          {order.fulfilled_at ? <Text style={s.small}>Delivered {dateLabel(order.fulfilled_at)}</Text> : null}
+        </View>
+      </View>) : <Text style={s.copy}>Your print orders and delivery updates will appear here.</Text>}
       <Text style={s.section}>COVER TEMPLATES</Text><Text style={s.copy}>Studio-designed layouts for wedding, birthday and newborn announcements.</Text>
       <View style={s.grid}>{templates.map(template => <View key={template.id} style={[s.template,{backgroundColor:template.background_color}]}><Text style={{color:template.accent_color,fontSize:9,letterSpacing:1}}>DIGNIFIED MEDIA</Text><Text style={{color:template.accent_color,fontSize:17,fontWeight:"700",marginTop:22}}>{template.title}</Text><Text style={{color:template.accent_color,fontSize:10,marginTop:6}}>{template.subtitle}</Text><Text style={{color:template.accent_color,fontSize:9,marginTop:18}}>{String(template.category).toUpperCase()}</Text></View>)}</View>
       <Text style={s.small}>These are previews; downloadable design files must be uploaded by the studio.</Text>
