@@ -19,7 +19,7 @@ type Photo = { id: string; preview_url?: string | null; created_at: string };
 type Correction = { id: string; photo_id: string; request_type: string; instructions: string; status: string; created_at: string };
 type PrintOrder = { id: string; status: string; total_kobo: number; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
-type Message = { id: string; sender_id: string | null; body: string | null; created_at: string };
+type Message = { id: string; sender_id: string | null; sender_kind: "customer" | "staff" | "assistant" | "system"; body: string | null; created_at: string };
 const C = theme.colors;
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const dateLabel = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -159,7 +159,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     if (!id) { if (error) setNotice(error.message); return; }
     setConversationId(id);
     setHandoff(Boolean(existing?.human_handoff));
-    const result = await supabase.from("messages").select("id,sender_id,body,created_at")
+    const result = await supabase.from("messages").select("id,sender_id,sender_kind,body,created_at")
       .eq("conversation_id", id).order("created_at", { ascending: true }).limit(100);
     if (result.error) setNotice(result.error.message); else setMessages((result.data || []) as Message[]);
   }, [supabase, user]);
@@ -399,10 +399,31 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const sendMessage = async () => {
     if (!supabase || !user || !conversationId || !draft.trim()) return;
+    const messageBody = draft.trim();
     setBusy(true);
-    const result = await supabase.from("messages").insert({ conversation_id: conversationId, sender_id: user.id, body: draft.trim() });
+    const result = await supabase.from("messages").insert({
+      conversation_id: conversationId, sender_id: user.id, sender_kind: "customer", body: messageBody
+    }).select("id").single();
+    if (result.error) {
+      setBusy(false);
+      setNotice(result.error.message);
+      return;
+    }
+    setDraft("");
+    if (!handoff) {
+      const assistant = await supabase.functions.invoke("studio-support-assistant", {
+        body: { conversation_id: conversationId, message_id: result.data.id }
+      });
+      if (assistant.error || assistant.data?.status === "unavailable" || assistant.data?.error) {
+        setNotice("Your message was sent to the studio. The automated assistant is unavailable right now; a team member can still reply.");
+      } else if (assistant.data?.status === "rate_limited") {
+        setNotice("Your message was sent. Today's automated reply limit has been reached; a studio representative can still help.");
+      } else if (assistant.data?.status === "human_handoff") {
+        setNotice("Your message was sent to the studio team for a personal reply.");
+      }
+    }
     setBusy(false);
-    if (result.error) setNotice(result.error.message); else { setDraft(""); await loadChat(); }
+    await loadChat();
   };
   const createReferralCode = async () => {
     if (!supabase) return;
@@ -578,12 +599,20 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
     {props.mode === "chat" && <>
       <Header title="Studio support" subtitle="Ask about packages, bookings, corrections, galleries and archive retrieval." /><Notice />
-      <View style={s.card}><Text style={s.cardTitle}>Guided help</Text><Text style={s.copy}>Choose a question to send to the studio. A staff member can take over at any time.</Text>
+      <View style={s.card}><Text style={s.cardTitle}>Guided help</Text><Text style={s.copy}>The support assistant can answer general questions about the studio. It cannot view your private booking or payment records. Do not send passwords, verification codes or card details. A staff member can take over at any time.</Text>
         {["What is included in my package?","How do I request a correction?","When will my gallery be ready?","Can you retrieve older photographs?"].map(question => <Pressable key={question} style={s.quick} onPress={() => setDraft(question)}><Text style={s.link}>{question}  ›</Text></Pressable>)}
         <Pressable onPress={() => void requestHuman()}><Text style={s.link}>Request a human representative →</Text></Pressable>
         {handoff && <Text style={s.small}>A human handoff has been requested.</Text>}
       </View>
-      <View style={s.messages}>{messages.map(item => <View key={item.id} style={[s.bubble,item.sender_id === user.id ? s.own : s.staff]}><Text style={item.sender_id === user.id ? s.ownText : s.messageText}>{item.body}</Text><Text style={s.messageTime}>{dateLabel(item.created_at)}</Text></View>)}</View>
+      <View style={s.messages}>{messages.map(item => {
+        const ownMessage = item.sender_kind === "customer" || item.sender_id === user.id;
+        const assistantMessage = item.sender_kind === "assistant";
+        return <View key={item.id} style={[s.bubble,ownMessage ? s.own : assistantMessage ? s.assistantBubble : s.staff]}>
+          {!ownMessage && <Text style={s.messageRole}>{assistantMessage ? "DIGNIFIED SUPPORT ASSISTANT" : "STUDIO TEAM"}</Text>}
+          <Text style={ownMessage ? s.ownText : s.messageText}>{item.body}</Text>
+          <Text style={s.messageTime}>{dateLabel(item.created_at)}</Text>
+        </View>;
+      })}</View>
       <TextInput value={draft} onChangeText={setDraft} placeholder="Write a message to the studio…" multiline style={[s.input,s.multiline]} />
       <Button label="Send message" onPress={() => void sendMessage()} disabled={!draft.trim()} />
     </>}
@@ -688,7 +717,7 @@ const s = StyleSheet.create({
  grid:{flexDirection:"row",flexWrap:"wrap",gap:10,marginTop:12},photoCard:{width:"47%",backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:11,padding:7},
  photo:{width:"100%",height:150,borderRadius:7,backgroundColor:C.ash},photoBlank:{alignItems:"center",justifyContent:"center"},
  photoAction:{color:C.navy,fontSize:10,fontWeight:"800",paddingTop:8},quick:{borderTopWidth:1,borderTopColor:C.border,paddingVertical:7},
- messages:{gap:8,marginVertical:16},bubble:{padding:12,maxWidth:"85%",borderRadius:13},own:{alignSelf:"flex-end",backgroundColor:C.navy},staff:{alignSelf:"flex-start",backgroundColor:C.white,borderWidth:1,borderColor:C.border},
+ messages:{gap:8,marginVertical:16},bubble:{padding:12,maxWidth:"85%",borderRadius:13},assistantBubble:{alignSelf:"flex-start",backgroundColor:"#F1EADB",borderWidth:1,borderColor:"#E7D5AD"},messageRole:{color:C.gold,fontSize:8,fontWeight:"900",letterSpacing:1,marginBottom:5},own:{alignSelf:"flex-end",backgroundColor:C.navy},staff:{alignSelf:"flex-start",backgroundColor:C.white,borderWidth:1,borderColor:C.border},
  messageText:{color:C.navy,fontSize:12,lineHeight:18},ownText:{color:C.white,fontSize:12,lineHeight:18},messageTime:{color:C.muted,fontSize:9,marginTop:5},
  hero:{backgroundColor:C.navy,padding:22,borderRadius:17,marginTop:5},heroLabel:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5},coins:{color:C.white,fontSize:39,fontWeight:"800",marginTop:7},
  heroCopy:{color:"#D9DFE8",fontSize:11,lineHeight:17,marginTop:5},rowCard:{backgroundColor:C.white,borderWidth:1,borderColor:C.border,borderRadius:12,padding:13,marginBottom:8,flexDirection:"row",justifyContent:"space-between",alignItems:"center",gap:10},
