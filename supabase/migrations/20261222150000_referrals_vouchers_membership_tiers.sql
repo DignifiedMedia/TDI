@@ -398,7 +398,7 @@ begin
     where r.user_id=actor and r.status='reserved';
   return next;
 end;
-$;
+$$;
 revoke all on function public.reserve_studio_voucher(text) from public,anon;
 grant execute on function public.reserve_studio_voucher(text) to authenticated;
 
@@ -524,7 +524,7 @@ begin
   end if;
   return created_booking_id;
 end;
-$;
+$$;
 revoke all on function public.request_studio_booking(uuid,timestamptz,text) from public;
 grant execute on function public.request_studio_booking(uuid,timestamptz,text) to authenticated;
 
