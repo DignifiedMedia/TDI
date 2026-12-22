@@ -344,3 +344,36 @@ grant select, update on public.conversations to service_role;
 grant select, insert, update on public.studio_notifications to service_role;
 grant select, insert, update, delete on public.studio_push_devices to service_role;
 grant select, insert, update on public.studio_ai_support_usage to service_role;
+
+create or replace function public.notify_studio_commerce_order_paid()
+returns trigger
+language plpgsql security definer set search_path = ''
+as $$
+declare
+  payment_title text;
+  payment_body text;
+begin
+  if tg_op='UPDATE' and old.status='paid' then return new; end if;
+  if new.status <> 'paid' or new.order_type not in ('archive_retrieval','storage_subscription') then
+    return new;
+  end if;
+  payment_title := case new.order_type
+    when 'storage_subscription' then 'Your photo storage payment is verified'
+    else 'Your archive retrieval payment is verified'
+  end;
+  payment_body := case new.order_type
+    when 'storage_subscription' then 'Your Dignified Media storage plan payment has been verified. Open your account to review the subscription.'
+    else 'Your archive retrieval payment has been verified. The studio team will continue processing your request.'
+  end;
+  insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
+  values(new.user_id,'payment_update',payment_title,payment_body,'/',
+    format('commerce-order:%s:paid',new.id))
+  on conflict (dedupe_key) do nothing;
+  return new;
+end;
+$$;
+revoke all on function public.notify_studio_commerce_order_paid() from public, anon, authenticated;
+drop trigger if exists studio_commerce_order_paid_notification on public.commerce_orders;
+create trigger studio_commerce_order_paid_notification
+after insert or update of status on public.commerce_orders
+for each row execute function public.notify_studio_commerce_order_paid();
