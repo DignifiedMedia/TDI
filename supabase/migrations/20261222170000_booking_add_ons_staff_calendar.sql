@@ -161,6 +161,7 @@ declare
   rule public.studio_availability_rules%rowtype;
   duration_mins integer;
   addon_count integer;
+  addon_duration integer := 0;
   requested_count integer := coalesce(cardinality(p_add_on_ids),0);
   day_open timestamptz;
   day_close timestamptz;
@@ -181,11 +182,12 @@ begin
   select sc.duration_minutes into duration_mins from public.session_categories sc
     where sc.id = p_category_id and sc.brand = 'studio' and sc.is_active = true;
   if duration_mins is null then raise exception 'Studio package is unavailable'; end if;
-  select count(*)::integer, duration_mins + coalesce(sum(a.extra_duration_minutes),0)::integer
-    into addon_count, duration_mins
+  select count(*)::integer, coalesce(sum(a.extra_duration_minutes),0)::integer
+    into addon_count, addon_duration
   from public.studio_add_ons a
   where a.id = any(coalesce(p_add_on_ids,'{}'::uuid[])) and a.is_active = true;
   if addon_count <> requested_count then raise exception 'One or more selected add-ons are unavailable'; end if;
+  duration_mins := duration_mins + addon_duration;
   day_open := (p_date::timestamp + rule.opens_at) at time zone 'Africa/Lagos';
   day_close := (p_date::timestamp + rule.closes_at) at time zone 'Africa/Lagos';
   for candidate in
@@ -259,6 +261,10 @@ begin
   if requested_count <> coalesce(cardinality(array(select distinct unnest(coalesce(p_add_on_ids,'{}'::uuid[])))),0) then
     raise exception 'A booking add-on was selected more than once';
   end if;
+  -- Freeze selected catalogue rows while their price/deposit/duration are snapshotted.
+  perform a.id from public.studio_add_ons a
+    where a.id = any(coalesce(p_add_on_ids,'{}'::uuid[]))
+    order by a.id for share;
   select * into category from public.session_categories
     where id=p_category_id and brand='studio' and is_active=true;
   if not found then raise exception 'This studio package is not available'; end if;
