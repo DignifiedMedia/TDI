@@ -464,6 +464,15 @@ export default function OperationsPage() {
     if (error) setNotice(error.message); else setNotice("Referral reward amounts saved. New referral claims will use these values.");
   };
 
+  const calendarStartAt = calendarStart ? new Date(`${calendarStart}T00:00:00+01:00`).getTime() : Number.NEGATIVE_INFINITY;
+  const calendarEndAt = calendarEnd ? new Date(`${calendarEnd}T23:59:59.999+01:00`).getTime() : Number.POSITIVE_INFINITY;
+  const calendarBookings = bookings.filter(item => {
+    const start = new Date(item.starts_at).getTime();
+    const photographerMatch = calendarPhotographer === "all" ||
+      (calendarPhotographer === "unassigned" ? !item.assigned_photographer_id : item.assigned_photographer_id === calendarPhotographer);
+    return start >= calendarStartAt && start <= calendarEndAt && photographerMatch;
+  }).sort((a,b)=>new Date(a.starts_at).getTime()-new Date(b.starts_at).getTime());
+
   if (!supabase) return <main style={shell}><h1>Studio operations</h1><p>Configure the admin Supabase URL and public key.</p></main>;
   if (!user) return <main style={shell}><section style={card}><h1>Studio operations</h1><p>Sign in with an authorised Dignified Media staff account.</p><input style={field} value={email} onChange={event => setEmail(event.target.value)} placeholder="Staff email" /><input style={field} value={password} onChange={event => setPassword(event.target.value)} placeholder="Password" type="password" /><button style={button} onClick={() => void signIn()} disabled={busy}>Sign in</button>{!!notice && <p>{notice}</p>}</section></main>;
   if (!checked) return <main style={shell}><section style={card}>Checking staff access and loading studio operations…</section></main>;
@@ -473,8 +482,29 @@ export default function OperationsPage() {
     <aside style={side}><a href="/" style={{ color: "#D7B66D", letterSpacing: 3, fontWeight: 900, textDecoration: "none" }}>DIGNIFIED</a><p style={{ color: "#B8C0CE", fontSize: 11 }}>STAFF WORKSPACE</p><a href="/" style={nav}>Overview</a><a href="/operations" style={navActive}>Studio operations</a><a href="/operations#event-galleries" style={nav}>QR event galleries</a><a href="/feed" style={nav}>Feed & publishing</a><a href="/settings" style={nav}>Settings</a></aside>
     <section style={main}><p style={{ color: "#92743C", letterSpacing: 2, fontSize: 11 }}>DIGNIFIED MEDIA · OPERATIONS</p><h1 style={{ fontFamily: "Georgia,serif", fontWeight: 400, color: "#101D35" }}>Client studio workflow</h1>
       {!!notice && <p style={noticeStyle}>{notice}</p>}
+      <section style={card}><h2>Studio team calendar</h2>
+        <p style={muted}>Agenda view for studio sessions. Filter by date range or photographer; time is shown in West Africa Time.</p>
+        <div style={formRow}>
+          <label style={{display:"grid",gap:5,fontSize:12}}>From<input style={field} type="date" value={calendarStart} onChange={event=>setCalendarStart(event.target.value)} /></label>
+          <label style={{display:"grid",gap:5,fontSize:12}}>To<input style={field} type="date" min={calendarStart} value={calendarEnd} onChange={event=>setCalendarEnd(event.target.value)} /></label>
+          <label style={{display:"grid",gap:5,fontSize:12}}>Photographer<select style={field} value={calendarPhotographer} onChange={event=>setCalendarPhotographer(event.target.value)}>
+            <option value="all">All photographers</option><option value="unassigned">Unassigned</option>
+            {photographers.map(person=><option key={person.user_id} value={person.user_id}>{person.user_id} · {person.role}</option>)}
+          </select></label>
+        </div>
+        <p style={muted}>{calendarBookings.length} session(s) in this view · {bookings.filter(item=>["requested","confirmed"].includes(item.status)).length} awaiting or confirmed</p>
+        {calendarBookings.length ? calendarBookings.map(item=><article key={item.id} style={row}>
+          <div style={{flex:1,minWidth:0}}>
+            <b>{new Date(item.starts_at).toLocaleDateString("en-NG",{timeZone:"Africa/Lagos",weekday:"short",day:"numeric",month:"short",year:"numeric"})} · {item.category?.name||"Photography session"}</b>
+            <p style={muted}>{new Date(item.starts_at).toLocaleTimeString("en-GB",{timeZone:"Africa/Lagos",hour:"2-digit",minute:"2-digit"})}–{new Date(item.ends_at).toLocaleTimeString("en-GB",{timeZone:"Africa/Lagos",hour:"2-digit",minute:"2-digit"})} WAT · {item.status.replace(/_/g," ")}</p>
+            <small>Client {item.client_id} · {item.assigned_photographer_id||"Unassigned"}</small>
+          </div>
+          <span style={{fontWeight:800,fontSize:12}}>{money(item.total_kobo)}</span>
+        </article>) : <p style={muted}>No sessions match these dates and photographer filters.</p>}
+      </section>
       <section style={card}><h2>Booking requests & shoot journey</h2>{bookings.length ? bookings.map(item => <article key={item.id} style={row}>
-        <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}{Number(item.discount_kobo || 0) > 0 ? " · voucher saved " + money(Number(item.discount_kobo)) : ""}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}
+        <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}{Number(item.discount_kobo || 0) > 0 ? " · voucher saved " + money(Number(item.discount_kobo)) : ""}{Number(item.add_on_total_kobo||0)>0 ? " · extras "+money(Number(item.add_on_total_kobo)) : ""}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}
+          {item.add_ons?.length ? <p style={muted}>Extras: {item.add_ons.map(extra=>extra.add_on_name+" ("+money(Number(extra.price_kobo))+")").join(" · ")}</p> : null}
           <p style={muted}>Photographer: {item.assigned_photographer_id || "Unassigned"}</p>
           <select style={field} value={item.assigned_photographer_id || ""} onChange={event => void assignPhotographer(item.id,event.target.value)} disabled={busy || !["owner","manager"].includes(staffRole)}>
             <option value="">Unassigned</option>{photographers.map(person => <option key={person.user_id} value={person.user_id}>{person.user_id} · {person.role}</option>)}
@@ -595,6 +625,29 @@ export default function OperationsPage() {
         </article>) : <p>No membership tiers configured.</p>}
       </section>
 
+      <section style={card}><h2>Booking add-ons catalogue</h2>
+        <p style={muted}>Create optional extras for client bookings. New items are saved inactive. Each add-on has a price, its deposit contribution and any extra shoot time; existing bookings retain their original price snapshots.</p>
+        {["owner","manager"].includes(staffRole) ? <>
+          <div style={formRow}>
+            <input style={field} value={addOnName} onChange={event=>setAddOnName(event.target.value)} maxLength={80} placeholder="Add-on name (e.g. Extra outfit)" />
+            <input style={field} value={addOnDescription} onChange={event=>setAddOnDescription(event.target.value)} maxLength={500} placeholder="Short description (optional)" />
+            <input style={field} type="number" min="0" step="100" value={addOnPrice} onChange={event=>setAddOnPrice(event.target.value)} placeholder="Price (NGN)" />
+            <input style={field} type="number" min="0" step="100" value={addOnDeposit} onChange={event=>setAddOnDeposit(event.target.value)} placeholder="Deposit contribution (NGN)" />
+            <input style={field} type="number" min="0" max="240" value={addOnDuration} onChange={event=>setAddOnDuration(event.target.value)} placeholder="Extra minutes" />
+          </div>
+          <button style={button} onClick={()=>void createStudioAddOn()} disabled={busy||!addOnName.trim()||!addOnPrice}>Save inactive add-on</button>
+        </> : <p style={muted}>Only studio owners and managers can publish or price booking extras.</p>}
+        {studioAddOns.length ? studioAddOns.map(item=><article key={item.id} style={row}>
+          <div style={{flex:1}}>
+            <b>{item.name} · {money(Number(item.price_kobo))}</b>
+            <p style={muted}>{item.description||"No description"} · Deposit {money(Number(item.deposit_kobo))} · +{item.extra_duration_minutes} min · {item.is_active?"Active":"Inactive"}</p>
+          </div>
+          {["owner","manager"].includes(staffRole) ? <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <button style={{...button,background:"#E9EBEF"}} onClick={()=>void editStudioAddOn(item)} disabled={busy}>Edit price</button>
+            <button style={button} onClick={()=>void toggleStudioAddOn(item)} disabled={busy}>{item.is_active?"Deactivate":"Activate"}</button>
+          </div> : null}
+        </article>) : <p style={muted}>No booking extras have been created yet.</p>}
+      </section>
       <section style={card}><h2>Studio availability schedule</h2>
         <p style={muted}>Configure actual opening hours in West Africa Time. Customers can only request slots within these hours and available capacity.</p>
         {["owner","manager"].includes(staffRole) ? <>
