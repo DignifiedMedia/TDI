@@ -25,6 +25,8 @@ create table if not exists public.studio_membership_tiers (
   sort_order integer not null default 0,
   updated_at timestamptz not null default now()
 );
+create unique index if not exists studio_membership_tiers_min_sessions_uidx
+  on public.studio_membership_tiers(min_completed_sessions);
 insert into public.studio_membership_tiers(code,name,min_completed_sessions,coin_bonus_percent,benefits,sort_order)
 values
  ('bronze','Bronze',0,0,'["Earn Dignified Coins on completed sessions","Private gallery access"]'::jsonb,10),
@@ -57,6 +59,11 @@ create index if not exists studio_referrals_referrer_created_idx
   on public.studio_referrals(referrer_user_id,created_at desc);
 create index if not exists studio_referrals_referred_created_idx
   on public.studio_referrals(referred_user_id,created_at desc);
+create policy studio_referrals_staff_read on public.studio_referrals
+  for select to authenticated using (exists (
+    select 1 from public.staff_memberships sm
+    where sm.user_id=(select auth.uid()) and sm.brand='studio' and sm.role in ('owner','manager','support_agent')
+  ));
 
 create table if not exists public.studio_vouchers (
   id uuid primary key default gen_random_uuid(),
@@ -191,7 +198,7 @@ begin
   select code into new_code from public.studio_referral_codes where user_id=actor;
   if new_code is not null then return new_code; end if;
   loop
-    new_code:=upper(substr(encode(gen_random_bytes(8),'hex'),1,10));
+    new_code:=upper(substr(encode(public.gen_random_bytes(8),'hex'),1,10));
     begin
       insert into public.studio_referral_codes(user_id,code) values(actor,new_code);
       return new_code;
@@ -377,22 +384,21 @@ begin
   if used_count>=voucher.max_redemptions then raise exception 'This voucher has reached its redemption limit'; end if;
 
   reservation_end:=least(now()+interval '12 hours',coalesce(voucher.expires_at,now()+interval '12 hours'));
-  return query
-    insert into public.studio_voucher_redemptions(
-      voucher_id,user_id,voucher_code,discount_type,discount_value,minimum_booking_kobo,
-      max_discount_kobo,reserved_until,status
-    ) values (
-      voucher.id,actor,voucher.code,voucher.discount_type,voucher.discount_value,
-      voucher.minimum_booking_kobo,voucher.max_discount_kobo,reservation_end,'reserved'
-    )
-    returning studio_voucher_redemptions.voucher_code,
-      studio_voucher_redemptions.discount_type,
-      studio_voucher_redemptions.discount_value,
-      studio_voucher_redemptions.minimum_booking_kobo,
-      studio_voucher_redemptions.max_discount_kobo,
-      studio_voucher_redemptions.reserved_until;
+  insert into public.studio_voucher_redemptions(
+    voucher_id,user_id,voucher_code,discount_type,discount_value,minimum_booking_kobo,
+    max_discount_kobo,reserved_until,status
+  ) values (
+    voucher.id,actor,voucher.code,voucher.discount_type,voucher.discount_value,
+    voucher.minimum_booking_kobo,voucher.max_discount_kobo,reservation_end,'reserved'
+  );
+  select r.voucher_code,r.discount_type,r.discount_value,r.minimum_booking_kobo,
+    r.max_discount_kobo,r.reserved_until
+    into code,discount_type,discount_value,minimum_booking_kobo,max_discount_kobo,reserved_until
+    from public.studio_voucher_redemptions r
+    where r.user_id=actor and r.status='reserved';
+  return next;
 end;
-$$;
+$;
 revoke all on function public.reserve_studio_voucher(text) from public,anon;
 grant execute on function public.reserve_studio_voucher(text) to authenticated;
 
@@ -424,7 +430,7 @@ declare
   rule public.studio_availability_rules%rowtype;
   redemption public.studio_voucher_redemptions%rowtype;
   voucher public.studio_vouchers%rowtype;
-  booking_id uuid;
+  created_booking_id uuid;
   local_start timestamp;
   local_date date;
   local_time time;
@@ -509,16 +515,16 @@ begin
   ) values (
     actor,'studio',category.id,p_starts_at,ends_at,'requested',final_total,final_deposit,
     nullif(btrim(p_notes),''),discount,redeemed_id
-  ) returning id into booking_id;
+  ) returning id into created_booking_id;
 
   if redeemed_id is not null then
-    update public.studio_voucher_redemptions set status='applied',booking_id=booking_id,
+    update public.studio_voucher_redemptions set status='applied',booking_id=created_booking_id,
       discount_kobo=discount,applied_at=now()
       where id=redeemed_id and status='reserved';
   end if;
-  return booking_id;
+  return created_booking_id;
 end;
-$$;
+$;
 revoke all on function public.request_studio_booking(uuid,timestamptz,text) from public;
 grant execute on function public.request_studio_booking(uuid,timestamptz,text) to authenticated;
 
