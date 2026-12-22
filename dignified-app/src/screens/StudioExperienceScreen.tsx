@@ -148,8 +148,8 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const loadChat = useCallback(async () => {
     if (!supabase || !user) return;
-    const { data: existing, error } = await supabase.from("conversations").select("id,human_handoff")
-      .eq("client_id", user.id).eq("brand", "studio").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: existing, error } = await supabase.from("conversations").select("id,human_handoff,last_message_at")
+      .eq("client_id", user.id).eq("brand", "studio").order("last_message_at", { ascending: false }).limit(1).maybeSingle();
     let id = existing?.id || "";
     if (!id && !error) {
       const created = await supabase.from("conversations").insert({ client_id: user.id, brand: "studio" }).select("id").single();
@@ -604,7 +604,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
     {props.mode === "chat" && <>
       <Header title="Studio support" subtitle="Ask about packages, bookings, corrections, galleries and archive retrieval." /><Notice />
-      <View style={s.card}><Text style={s.cardTitle}>Guided help</Text><Text style={s.copy}>The support assistant can answer general questions about the studio. It cannot view your private booking or payment records. Do not send passwords, verification codes or card details. A staff member can take over at any time.</Text>
+      <View style={s.card}><Text style={s.cardTitle}>Guided help</Text><Text style={s.copy}>An automated assistant may process your message to draft a general reply. It cannot view your private booking or payment records. Do not send passwords, verification codes or card details. A staff member can take over at any time.</Text>
         {["What is included in my package?","How do I request a correction?","When will my gallery be ready?","Can you retrieve older photographs?"].map(question => <Pressable key={question} style={s.quick} onPress={() => setDraft(question)}><Text style={s.link}>{question}  ›</Text></Pressable>)}
         <Pressable onPress={() => void requestHuman()}><Text style={s.link}>Request a human representative →</Text></Pressable>
         {handoff && <Text style={s.small}>A human handoff has been requested.</Text>}
