@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createClient, type SupabaseClient, type User } from "@supabase/supabase-js";
 
 type Booking = { id: string; starts_at: string; status: string; total_kobo: number; deposit_due_kobo: number; notes: string | null; client_id: string; category?: { name: string } | null };
+type BookingChange = { id: string; booking_id: string; request_type: "cancellation" | "reschedule"; proposed_starts_at: string | null; customer_note: string | null; status: string; client_id: string };
 type Archive = { id: string; description: string; status: string; quoted_amount_kobo: number | null; created_at: string };
 type PrintOrder = { id: string; status: string; total_kobo: number; delivery_method: string; created_at: string; customer_note: string | null };
 type Product = { id: string; name: string; price_kobo: number; is_active: boolean; max_photos: number; fulfillment_days: number };
@@ -23,6 +24,7 @@ export default function OperationsPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [bookingChanges, setBookingChanges] = useState<BookingChange[]>([]);
   const [archives, setArchives] = useState<Archive[]>([]);
   const [orders, setOrders] = useState<PrintOrder[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -45,16 +47,18 @@ export default function OperationsPage() {
       return;
     }
     setAuthorised(true);
-    const [b, a, o, p] = await Promise.all([
+    const [b, a, o, p, changes] = await Promise.all([
       supabase.from("bookings").select("id,starts_at,status,total_kobo,deposit_due_kobo,notes,client_id,category:session_categories(name)").eq("brand", "studio").order("starts_at", { ascending: true }).limit(100),
       supabase.from("archive_retrieval_requests").select("id,description,status,quoted_amount_kobo,created_at").order("created_at", { ascending: false }).limit(100),
       supabase.from("studio_print_orders").select("id,status,total_kobo,delivery_method,created_at,customer_note").order("created_at", { ascending: false }).limit(100),
-      supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name")
+      supabase.from("studio_print_products").select("id,name,price_kobo,is_active,max_photos,fulfillment_days").order("name"),
+      supabase.from("booking_change_requests").select("id,booking_id,request_type,proposed_starts_at,customer_note,status,client_id").eq("status","pending").order("created_at",{ascending:true}).limit(100)
     ]);
     if (b.error) setNotice(b.error.message); else setBookings((b.data || []) as unknown as Booking[]);
     if (a.error) setNotice(a.error.message); else setArchives((a.data || []) as Archive[]);
     if (o.error) setNotice(o.error.message); else setOrders((o.data || []) as PrintOrder[]);
     if (p.error) setNotice(p.error.message); else setProducts((p.data || []) as Product[]);
+    if (changes.error) setNotice(changes.error.message); else setBookingChanges((changes.data || []) as BookingChange[]);
     setChecked(true);
   }, [supabase, user]);
 
@@ -80,6 +84,19 @@ export default function OperationsPage() {
     setBusy(false);
     if (error) setNotice(error.message); else { setNotice("Booking status updated."); await load(); }
   };
+  const reviewBookingChange = async (id: string, decision: "approved" | "rejected") => {
+    if (!supabase) return;
+    const note = window.prompt(decision === "approved" ? "Optional note for the client" : "Reason for declining this request");
+    if (decision === "rejected" && note === null) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("review_studio_booking_change", {
+      p_request_id: id, p_decision: decision, p_staff_note: note?.trim() || null
+    });
+    setBusy(false);
+    if (error) setNotice(error.message);
+    else { setNotice("Booking change request " + decision + "."); await load(); }
+  };
+
   const quoteArchive = async (id: string) => {
     if (!supabase) return;
     const answer = window.prompt("Quote amount in NGN");
@@ -135,6 +152,19 @@ export default function OperationsPage() {
         <div style={{ flex: 1 }}><b>{item.category?.name || "Photography session"}</b><p style={muted}>{new Date(item.starts_at).toLocaleString("en-NG")} · {item.status} · {money(item.total_kobo)}</p><small>Client {item.client_id}</small>{item.notes ? <p style={muted}>{item.notes}</p> : null}</div>
         <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
       </article>) : <p>No studio booking requests found.</p>}</section>
+      <section style={card}><h2>Cancellation & reschedule requests</h2>
+        {bookingChanges.length ? bookingChanges.map(item => <article key={item.id} style={row}>
+          <div style={{ flex: 1 }}>
+            <b>{item.request_type === "cancellation" ? "Cancellation request" : "Reschedule request"}</b>
+            <p style={muted}>Client {item.client_id} · {item.proposed_starts_at ? "Requested: " + new Date(item.proposed_starts_at).toLocaleString("en-NG") : "No replacement date requested"}</p>
+            {item.customer_note ? <small>{item.customer_note}</small> : null}
+          </div>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button style={button} onClick={() => void reviewBookingChange(item.id,"approved")} disabled={busy}>Approve</button>
+            <button style={{ ...button, background: "#E9EBEF" }} onClick={() => void reviewBookingChange(item.id,"rejected")} disabled={busy}>Decline</button>
+          </div>
+        </article>) : <p>No pending booking changes.</p>}
+      </section>
       <section style={card}><h2>Archive retrieval queue</h2>{archives.length ? archives.map(item => <article key={item.id} style={row}>
         <div style={{ flex: 1 }}><b>{item.status}</b><p style={muted}>{item.description}</p>{item.quoted_amount_kobo ? <small>Quote: {money(item.quoted_amount_kobo)}</small> : null}</div>
         {item.status === "pending_review" ? <button style={button} onClick={() => void quoteArchive(item.id)} disabled={busy}>Add quote</button> : null}
