@@ -241,9 +241,8 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if new.delivered_at is null or (tg_op='UPDATE' and old.delivered_at is not null) then
-    return new;
-  end if;
+  if tg_op='UPDATE' and old.delivered_at is not null then return new; end if;
+  if new.delivered_at is null then return new; end if;
   insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
   values(new.client_id,'gallery_update','Your private gallery is ready',
     'Your Dignified Media photographs have been delivered. Open the app to view your private gallery.',
@@ -288,10 +287,8 @@ returns trigger
 language plpgsql security definer set search_path = ''
 as $$
 begin
-  if new.brand <> 'studio' or new.status <> 'success'
-    or (tg_op='UPDATE' and old.status='success') then
-    return new;
-  end if;
+  if tg_op='UPDATE' and old.status='success' then return new; end if;
+  if new.brand <> 'studio' or new.status <> 'success' then return new; end if;
   insert into public.studio_notifications(user_id,notification_type,title,body,action_path,dedupe_key)
   values(new.payer_id,'payment_update','Payment received',
     'Your Dignified Media payment has been verified. Open the app to review your receipt.',
