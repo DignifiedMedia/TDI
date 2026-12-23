@@ -8,7 +8,7 @@ import { useAuth } from "../auth/AuthProvider";
 
 WebBrowser.maybeCompleteAuthSession();
 
-export function AuthScreen() {
+export function AuthScreen({ onContinueAsGuest }: { onContinueAsGuest: () => void }) {
   const { authError } = useAuth();
   const [mode, setMode] = useState<"signin" | "signup">("signin");
   const [name, setName] = useState("");
@@ -193,6 +193,7 @@ export function AuthScreen() {
               {busy ? <ActivityIndicator color="#FFF"/> : <Text style={s.primaryText}>{mode === "signin" ? "Sign in" : "Create account"}</Text>}
             </Pressable>
             <Pressable disabled={busy} onPress={changeMode}><Text style={s.switch}>{mode === "signin" ? "New here? Create an account" : "Already have an account? Sign in"}</Text></Pressable>
+            <Pressable disabled={busy} onPress={onContinueAsGuest}><Text style={s.guest}>Continue exploring public photography</Text></Pressable>
             <Text style={s.legal}>Your account keeps your bookings and private photographs secure.</Text>
           </Animated.View>
         </ScrollView>
@@ -211,5 +212,5 @@ const s = StyleSheet.create({
   passwordRow:{height:54,borderWidth:1,borderColor:"#E0E2E5",borderRadius:12,paddingLeft:15,paddingRight:14,backgroundColor:"#FFF",flexDirection:"row",alignItems:"center",marginBottom:12},
   passwordInput:{flex:1,height:52,fontSize:15,color:"#17243D"},visibility:{fontSize:10,fontWeight:"900",letterSpacing:1,color:"#9B743A",padding:6},
   forgot:{textAlign:"right",color:"#9B743A",fontSize:13,fontWeight:"700",marginBottom:14},primary:{height:54,borderRadius:12,backgroundColor:"#17243D",alignItems:"center",justifyContent:"center",marginTop:8},primaryText:{color:"#FFF",fontSize:15,fontWeight:"800"},
-  disabled:{opacity:.6},switch:{textAlign:"center",color:"#9B743A",fontWeight:"800",fontSize:14,marginTop:22},message:{color:"#9A3838",fontSize:12,lineHeight:18,marginBottom:12},legal:{textAlign:"center",color:"#969BA4",fontSize:11,marginTop:24,lineHeight:17}
+  disabled:{opacity:.6},switch:{textAlign:"center",color:"#9B743A",fontWeight:"800",fontSize:14,marginTop:22},guest:{textAlign:"center",color:"#737985",fontWeight:"700",fontSize:12,marginTop:18},message:{color:"#9A3838",fontSize:12,lineHeight:18,marginBottom:12},legal:{textAlign:"center",color:"#969BA4",fontSize:11,marginTop:24,lineHeight:17}
 });
