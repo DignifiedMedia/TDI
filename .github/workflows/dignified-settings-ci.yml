@@ -39,6 +39,9 @@ jobs:
       - name: Typecheck admin app
         run: pnpm --dir admin-app typecheck
       - name: Build admin app
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: pnpm --dir admin-app build
       - name: Validate Dignified Media Expo config
         working-directory: dignified-app
