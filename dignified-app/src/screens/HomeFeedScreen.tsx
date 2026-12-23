@@ -25,7 +25,7 @@ const inspiration = [
 const postCategorySlug = (post: FeedPost) => post.category?.slug ?? "";
 const heroImage = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1400&auto=format&fit=crop&q=88";
 
-export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
+export function HomeFeedScreen({ onBook, onSignIn }: { onBook: () => void; onSignIn: () => void }) {
   const { user } = useAuth();
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [liked, setLiked] = useState<string[]>([]);
@@ -47,6 +47,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const [comments, setComments] = useState<{id:string;body:string;created_at:string}[]>([]);
   const [commentDraft, setCommentDraft] = useState("");
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
+
+  const requireSignIn = (message: string) => Alert.alert("Sign in required", message, [{ text: "Not now", style: "cancel" }, { text: "Sign in", onPress: onSignIn }]);
 
   const load = useCallback(async () => {
     try { const cached = await AsyncStorage.getItem("dignified-media-public-feed-v1"); if (cached) setPosts(JSON.parse(cached) as FeedPost[]); } catch { /* ignore invalid offline cache */ }
@@ -103,14 +105,16 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     return () => { active = false; };
   }, [supabase, selectedPost?.id, selectedPost?.allow_comments]);
   const addComment = async () => {
-    if (!supabase || !user || !selectedPost || !commentDraft.trim()) { Alert.alert("Sign in required","Sign in to comment on this publication."); return; }
+    if (!user) { requireSignIn("Sign in to comment on this publication."); return; }
+    if (!supabase || !selectedPost || !commentDraft.trim()) return;
     const {error:commentError}=await supabase.from("feed_comments").insert({post_id:selectedPost.id,user_id:user.id,body:commentDraft.trim(),status:"pending"});
     if(commentError) Alert.alert("Comment not submitted",commentError.message);
     else {setCommentDraft("");Alert.alert("Comment submitted","Your comment will appear after studio moderation.");}
   };
   const publicUrl = (path: string, mediaType: string) => supabase?.storage.from("feed-media").getPublicUrl(path, mediaType === "image" ? { transform: { width: 720, quality: 82 } } : undefined).data.publicUrl ?? "";
   const toggle = async (postId: string, kind: "like" | "save") => {
-    if (!supabase || !user) { Alert.alert("Sign in required", "Sign in to appreciate and save studio photography."); return; }
+    if (!user) { requireSignIn("Sign in to appreciate and save studio photography."); return; }
+    if (!supabase) { Alert.alert("Feed unavailable", "The studio connection is not available. Please try again."); return; }
     const current = kind === "like" ? liked : saved;
     const exists = current.includes(postId);
     const table = kind === "like" ? "feed_likes" : "feed_saves";
@@ -129,7 +133,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
   const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
   const report = (post: FeedPost) => {
-    if (!supabase || !user) { Alert.alert("Sign in required","Sign in to report a publication."); return; }
+    if (!user) { requireSignIn("Sign in to report a publication."); return; }
+    if (!supabase) { Alert.alert("Report unavailable", "The studio connection is not available. Please try again."); return; }
     Alert.alert("Report publication","Choose a reason",[
       {text:"Cancel",style:"cancel"},
       ...["Privacy concern","Misleading content","Copyright concern","Inappropriate content"].map(reason=>({
@@ -139,14 +144,15 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
   const refresh = () => { setRefreshing(true); void load(); };
   const chooseContribution = async () => {
-    if (!user) { Alert.alert("Sign in required", "Sign in to submit a photograph for studio review."); return; }
+    if (!user) { requireSignIn("Sign in to submit a photograph for studio review."); return; }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo library access to choose a photograph."); return; }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.All, quality: 0.9, videoMaxDuration: 60 });
     if (!result.canceled) setSelectedAsset(result.assets[0]);
   };
   const submitContribution = () => {
-    if (!supabase || !user || !selectedAsset) { Alert.alert("Choose a photograph", "Select a photograph before submitting."); return; }
+    if (!user) { requireSignIn("Sign in to submit a photograph for studio review."); return; }
+    if (!supabase || !selectedAsset) { Alert.alert("Choose a photograph", "Select a photograph before submitting."); return; }
     Alert.alert("Public display consent", "I confirm that I own this photograph or have permission to share it, and I consent to its public display on the Dignified Media feed if approved.", [
       { text: "Cancel", style: "cancel" },
       { text: "I agree & submit", onPress: () => { void (async () => {
