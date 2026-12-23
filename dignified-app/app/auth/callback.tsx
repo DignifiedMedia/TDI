@@ -5,11 +5,11 @@ import { useAuth } from "../../src/auth/AuthProvider";
 
 export default function AuthCallbackRoute() {
   const router = useRouter();
-  const { user, loading, authError } = useAuth();
+  const { user, loading, authError, recoveryRequired } = useAuth();
 
   useEffect(() => {
-    if (!loading && user) router.replace("/");
-  }, [loading, user, router]);
+    if (!loading && user) router.replace(recoveryRequired ? "/reset-password" : "/");
+  }, [loading, user, recoveryRequired, router]);
 
   return <SafeAreaView style={s.page}>
     <View style={s.content}>
