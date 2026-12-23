@@ -119,11 +119,11 @@ jobs:
           retention-days: 30
 
       - name: Publish APK to GitHub Releases
-        if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+        if: (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag }}
-          name: ${{ inputs.release_name || inputs.release_tag }}
+          tag_name: ${{ inputs.release_tag || 'dignified-v1.0.2' }}
+          name: ${{ inputs.release_name || 'Dignified Media v1.0.2' }}
           files: dist/Dignified-Media-Android.apk
           generate_release_notes: true
           fail_on_unmatched_files: true
