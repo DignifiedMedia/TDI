@@ -90,6 +90,8 @@ jobs:
         working-directory: dignified-app/android
         env:
           NODE_ENV: production
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease
