@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { CSSProperties, FormEvent, ReactNode } from "react";
 import { createClient, type Session } from "@supabase/supabase-js";
 
 type Props = {
@@ -73,6 +73,11 @@ export function StaffAuthGate({ children, brand, allowedRoles }: Props) {
         );
         setAccess(authorised ? "allowed" : "denied");
         if (!authorised) setMessage("This account does not have the staff permissions required for this workspace.");
+      })
+      .catch(error => {
+        if (!active) return;
+        setMessage(error instanceof Error ? error.message : "Unable to verify staff permissions.");
+        setAccess("error");
       });
     return () => { active = false; };
   }, [supabase, session?.user.id, sessionReady, brand, roleKey]);
@@ -82,9 +87,15 @@ export function StaffAuthGate({ children, brand, allowedRoles }: Props) {
     if (!supabase || !email.trim() || !password) return;
     setBusy(true);
     setMessage("");
-    const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
-    if (error) setMessage(error.message);
-    setBusy(false);
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      if (error) setMessage(error.message);
+      else if (data.session) { setSession(data.session); setSessionReady(true); }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Unable to sign in. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function signOut() {
@@ -94,10 +105,10 @@ export function StaffAuthGate({ children, brand, allowedRoles }: Props) {
     else { setSession(null); setAccess("signed-out"); }
   }
 
-  const shell: React.CSSProperties = { minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#F7F7F5", color: "#172033", fontFamily: "Inter,system-ui,sans-serif" };
-  const card: React.CSSProperties = { width: "min(440px,100%)", background: "#fff", border: "1px solid #E2E5EA", borderRadius: 18, padding: 26, boxShadow: "0 16px 44px rgba(16,29,53,.08)" };
-  const field: React.CSSProperties = { width: "100%", padding: 13, marginTop: 7, border: "1px solid #DDE1E7", borderRadius: 10, font: "inherit", color: "#172033" };
-  const button: React.CSSProperties = { width: "100%", marginTop: 16, padding: 13, border: 0, borderRadius: 10, background: "#101D35", color: "#fff", fontWeight: 800, cursor: "pointer" };
+  const shell: CSSProperties = { minHeight: "100vh", display: "grid", placeItems: "center", padding: 24, background: "#F7F7F5", color: "#172033", fontFamily: "Inter,system-ui,sans-serif" };
+  const card: CSSProperties = { width: "min(440px,100%)", background: "#fff", border: "1px solid #E2E5EA", borderRadius: 18, padding: 26, boxShadow: "0 16px 44px rgba(16,29,53,.08)" };
+  const field: CSSProperties = { width: "100%", padding: 13, marginTop: 7, border: "1px solid #DDE1E7", borderRadius: 10, font: "inherit", color: "#172033" };
+  const button: CSSProperties = { width: "100%", marginTop: 16, padding: 13, border: 0, borderRadius: 10, background: "#101D35", color: "#fff", fontWeight: 800, cursor: "pointer" };
 
   if (!supabase) return <main style={shell}><section style={card}><small style={{ color: "#A47A2D", letterSpacing: 2 }}>DIGNIFIED MEDIA STUDIOS</small><h1>Staff access is not configured</h1><p>Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY for the admin deployment.</p></section></main>;
   if (!sessionReady || access === "checking") return <main style={shell}><section style={card}><small style={{ color: "#A47A2D", letterSpacing: 2 }}>DIGNIFIED MEDIA STUDIOS</small><h1>Verifying staff access</h1><p>Checking your secure Supabase session and staff permissions…</p></section></main>;
