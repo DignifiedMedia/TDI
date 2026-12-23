@@ -59,8 +59,9 @@ export function StaffAuthGate({ children, brand, allowedRoles }: Props) {
 
     let active = true;
     setAccess("checking");
-    void supabase.from("staff_memberships").select("brand,role").eq("user_id", session.user.id)
-      .then(({ data, error }) => {
+    void (async () => {
+      try {
+        const { data, error } = await supabase.from("staff_memberships").select("brand,role").eq("user_id", session.user.id);
         if (!active) return;
         if (error) {
           setMessage(error.message);
@@ -73,12 +74,12 @@ export function StaffAuthGate({ children, brand, allowedRoles }: Props) {
         );
         setAccess(authorised ? "allowed" : "denied");
         if (!authorised) setMessage("This account does not have the staff permissions required for this workspace.");
-      })
-      .catch(error => {
+      } catch (error) {
         if (!active) return;
         setMessage(error instanceof Error ? error.message : "Unable to verify staff permissions.");
         setAccess("error");
-      });
+      }
+    })();
     return () => { active = false; };
   }, [supabase, session?.user.id, sessionReady, brand, roleKey]);
 
