@@ -6,7 +6,7 @@ import { useAuth } from "../auth/AuthProvider";
 
 export function PasswordRecoveryScreen() {
   const router = useRouter();
-  const { user, loading, authError } = useAuth();
+  const { user, loading, authError, clearRecovery } = useAuth();
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
@@ -27,6 +27,7 @@ export function PasswordRecoveryScreen() {
     try {
       const { error } = await getSupabaseClient().auth.updateUser({ password });
       if (error) throw error;
+      clearRecovery();
       router.replace("/");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Your password could not be updated. Open a fresh reset link and try again.");
