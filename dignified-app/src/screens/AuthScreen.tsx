@@ -107,7 +107,7 @@ export function AuthScreen() {
     setMessage(null);
     try {
       const { error } = await getSupabaseClient().auth.resetPasswordForEmail(normalizedEmail, {
-        redirectTo: Linking.createURL("reset-password")
+        redirectTo: Linking.createURL("auth/callback")
       });
       if (error) throw error;
       setMessage("If an account exists for this address, a password reset link has been sent.");
