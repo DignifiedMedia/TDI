@@ -9,13 +9,16 @@ type AuthValue = {
   user: User | null;
   loading: boolean;
   authError: string | null;
+  recoveryRequired: boolean;
+  clearRecovery: () => void;
 };
-const AuthContext = createContext<AuthValue>({ session: null, user: null, loading: true, authError: null });
+const AuthContext = createContext<AuthValue>({ session: null, user: null, loading: true, authError: null, recoveryRequired: false, clearRecovery: () => undefined });
 
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [recoveryRequired, setRecoveryRequired] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -34,10 +37,12 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
 
     try {
       const supabase = getSupabaseClient();
-      const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
         authEventObserved = true;
         if (!alive) return;
         setSession(nextSession);
+        if (event === "PASSWORD_RECOVERY") setRecoveryRequired(true);
+        if (event === "SIGNED_OUT") setRecoveryRequired(false);
         if (nextSession) setAuthError(null);
         if (initialised) setLoading(false);
       });
@@ -81,7 +86,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     };
   }, []);
 
-  return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, authError }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, authError, recoveryRequired, clearRecovery: () => setRecoveryRequired(false) }}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);
