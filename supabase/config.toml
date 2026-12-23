@@ -8,3 +8,15 @@ verify_jwt = true
 
 [functions.gallery-access]
 verify_jwt = true
+
+[functions.gallery-sharing]
+verify_jwt = false
+
+[functions.event-gallery]
+verify_jwt = false
+
+[functions.customer-retention-worker]
+verify_jwt = false
+
+[functions.studio-support-assistant]
+verify_jwt = true

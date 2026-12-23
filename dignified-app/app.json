@@ -8,7 +8,14 @@
     "userInterfaceStyle": "light",
     "plugins": [
       "expo-router",
-      "expo-updates"
+      "expo-updates",
+      [
+        "expo-notifications",
+        {
+          "color": "#D7B66D",
+          "defaultChannel": "default"
+        }
+      ]
     ],
     "android": {
       "package": "com.dignifiedmedia.client"

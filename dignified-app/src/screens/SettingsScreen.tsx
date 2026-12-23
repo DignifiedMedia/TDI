@@ -4,6 +4,7 @@ import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Updates from "expo-updates";
 import { getSupabaseClient } from "@dignified/shared/supabase";
+import { registerStudioPushDevice, unregisterStudioPushDevice } from "../notifications/pushRegistration";
 import { theme } from "@dignified/shared/theme";
 import { useAuth } from "../auth/AuthProvider";
 
@@ -33,10 +34,16 @@ const groups: { title: string; rows: Row[] }[] = [
   ]},
   { title: "NOTIFICATIONS", rows: [
     {name:"New messages",desc:"Messages and conversation requests"},
+    {name:"Push notifications",desc:"Receive alerts on this device when the app is closed"},
     {name:"Comments and replies",desc:"Replies to your comments and posts"},
     {name:"Likes and reactions",desc:"Reactions to your content"},
     {name:"Mentions",desc:"When someone mentions your account"},
     {name:"Booking updates",desc:"Booking requests, confirmations and reminders"},
+    {name:"Storage renewal reminders",desc:"Remind me before my private photo storage plan expires"},
+    {name:"Occasion reminders",desc:"Opt in to reminders for birthdays and anniversaries"},
+    {name:"Notification inbox",desc:"View important studio updates and reminders",kind:"action"},
+    {name:"Add occasion reminder",desc:"Save a birthday, wedding anniversary or milestone",kind:"action"},
+    {name:"Manage occasion reminders",desc:"Review your saved occasion dates",kind:"action"},
     {name:"Gallery uploads",desc:"When new photos are delivered"},
     {name:"New posts and media",desc:"New studio posts, stories and media"},
     {name:"Payment updates",desc:"Receipts, deposits and payment status"},
@@ -75,8 +82,8 @@ const groups: { title: string; rows: Row[] }[] = [
 const defaults: Preferences = {
   "Appearance and theme":"light", "Reduce motion":false, "Larger text":false, "High contrast":false, "Content preferences":true,
   "Auto-play videos":false, "Download preferences":"wifi",
-  "New messages":true,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
-  "Booking updates":true,"Gallery uploads":true,"Payment updates":true,
+  "New messages":true,"Push notifications":false,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
+  "Booking updates":true,"Gallery uploads":true,"Storage renewal reminders":true,"Occasion reminders":false,"Payment updates":true,
   "Promotions and announcements":false,"New posts and media":true,"Account and security alerts":true,
   "Important service updates":true,"Quiet hours enabled":false,"Profile visibility":"private",
   "Login alerts":true, "Quiet hours start":"22:00", "Quiet hours end":"07:00"
@@ -102,7 +109,23 @@ export function SettingsScreen({ onBack }: Props) {
         const local=await AsyncStorage.getItem(`dignified.settings.v1:${user?.id??"guest"}`);
         const localPrefs=local?JSON.parse(local) as Preferences:{};
         const remote=user?.user_metadata?.dignified_settings;
-        if(active) setPrefs({...defaults,...localPrefs,...(remote&&typeof remote==="object"?remote:{})});
+        let serverNotifications: Preferences = {};
+        if(user) {
+          const {data}=await getSupabaseClient().from("studio_notification_preferences")
+            .select("message_updates,payment_updates,push_enabled,booking_reminders,gallery_updates,storage_renewal_reminders,occasion_reminders,marketing_messages")
+            .eq("user_id",user.id).maybeSingle();
+          if(data) serverNotifications = {
+            "New messages":data.message_updates,
+            "Payment updates":data.payment_updates,
+            "Push notifications":data.push_enabled,
+            "Booking updates":data.booking_reminders,
+            "Gallery uploads":data.gallery_updates,
+            "Storage renewal reminders":data.storage_renewal_reminders,
+            "Occasion reminders":data.occasion_reminders,
+            "Promotions and announcements":data.marketing_messages
+          };
+        }
+        if(active) setPrefs({...defaults,...localPrefs,...(remote&&typeof remote==="object"?remote:{}),...serverNotifications});
       } catch {
         const remote=user?.user_metadata?.dignified_settings;
         if(active&&remote&&typeof remote==="object") setPrefs({...defaults,...remote});
@@ -120,8 +143,45 @@ export function SettingsScreen({ onBack }: Props) {
     try {
       await AsyncStorage.setItem(`dignified.settings.v1:${user?.id??"guest"}`,JSON.stringify(nextPrefs));
       if(user) {
-        const {error}=await getSupabaseClient().auth.updateUser({data:{dignified_settings:nextPrefs}});
+        const supabase=getSupabaseClient();
+        const {error}=await supabase.auth.updateUser({data:{dignified_settings:nextPrefs}});
         if(error) throw error;
+        const notificationFields:Record<string,boolean>={
+          "New messages":nextPrefs["New messages"]===true,
+          "Payment updates":nextPrefs["Payment updates"]===true,
+          "Push notifications":nextPrefs["Push notifications"]===true,
+          "Booking updates":nextPrefs["Booking updates"]===true,
+          "Gallery uploads":nextPrefs["Gallery uploads"]===true,
+          "Storage renewal reminders":nextPrefs["Storage renewal reminders"]===true,
+          "Occasion reminders":nextPrefs["Occasion reminders"]===true,
+          "Promotions and announcements":nextPrefs["Promotions and announcements"]===true
+        };
+        if(Object.prototype.hasOwnProperty.call(notificationFields,key)) {
+          const {error:preferenceError}=await supabase.from("studio_notification_preferences").upsert({
+            user_id:user.id,
+            message_updates:notificationFields["New messages"],
+            payment_updates:notificationFields["Payment updates"],
+            push_enabled:notificationFields["Push notifications"],
+            booking_reminders:notificationFields["Booking updates"],
+            gallery_updates:notificationFields["Gallery uploads"],
+            storage_renewal_reminders:notificationFields["Storage renewal reminders"],
+            occasion_reminders:notificationFields["Occasion reminders"],
+            marketing_messages:notificationFields["Promotions and announcements"]
+          },{onConflict:"user_id"});
+          if(preferenceError) throw preferenceError;
+          if(key==="Push notifications") {
+            if(next===true) {
+              const registration=await registerStudioPushDevice(user.id);
+              if(!registration.enabled) {
+                await supabase.from("studio_notification_preferences").update({push_enabled:false}).eq("user_id",user.id);
+                setPrefs(current=>({...current,"Push notifications":false}));
+                throw new Error(registration.reason || "Push notifications could not be enabled.");
+              }
+            } else {
+              await unregisterStudioPushDevice(user.id).catch(()=>{});
+            }
+          }
+        }
       }
     } catch(e) {
       setPrefs(v=>({...v,[key]:previous??false}));
@@ -141,7 +201,13 @@ export function SettingsScreen({ onBack }: Props) {
     if(!modal||!value.trim()) return;
     const supabase=getSupabaseClient();setBusy(true);
     try {
-      if(modal.field==="quiet-hours") {
+      if(modal.field==="occasion") {
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(endValue.trim())||Number.isNaN(Date.parse(`${endValue.trim()}T12:00:00Z`))||new Date(`${endValue.trim()}T12:00:00Z`).toISOString().slice(0,10)!==endValue.trim()) throw new Error("Enter the occasion date as YYYY-MM-DD.");
+        if(!user) throw new Error("Sign in to save an occasion reminder.");
+        const {error}=await supabase.from("studio_occasion_reminders").insert({user_id:user.id,occasion_type:"other",title:value.trim(),occasion_date:endValue.trim(),repeat_annually:true,reminder_days_before:7});
+        if(error) throw error;
+        setModal(null);Alert.alert("Occasion saved","We will remind you seven days before this date when occasion reminders are enabled.");
+      } else if(modal.field==="quiet-hours") {
         const validTime=(v:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(v);
         if(!validTime(value.trim())||!validTime(endValue.trim())) throw new Error("Enter both times in 24-hour HH:MM format, for example 22:00 and 07:00.");
         const nextPrefs={...prefs,"Quiet hours enabled":true,"Quiet hours start":value.trim(),"Quiet hours end":endValue.trim()};
@@ -209,6 +275,20 @@ export function SettingsScreen({ onBack }: Props) {
       const {data,error}=await supabase.auth.mfa.listFactors();
       if(error) Alert.alert("Two-factor authentication",error.message);
       else Alert.alert("Two-factor authentication",data.totp?.some(f=>f.status==="verified")?"A verified authenticator factor is enabled.":"No verified authenticator factor is enabled. Enrollment needs the secure verification step before it can be activated.");
+    } else if(name==="Add occasion reminder") {
+      openInput("Add an occasion reminder","occasion");
+    } else if(name==="Manage occasion reminders") {
+      if(!user) {Alert.alert("Sign in required","Sign in to manage occasion reminders.");return;}
+      const {data,error}=await getSupabaseClient().from("studio_occasion_reminders").select("id,title,occasion_date,active").eq("user_id",user.id).order("occasion_date",{ascending:true}).limit(30);
+      if(error) Alert.alert("Occasion reminders",error.message);
+      else if(!data?.length) Alert.alert("No occasions saved","Add a birthday, anniversary or milestone to get started.");
+      else Alert.alert("Saved occasions",data.map(item=>`${item.active?"":"(Paused) "}${item.title} · ${item.occasion_date}`).join("\n"));
+    } else if(name==="Notification inbox") {
+      if(!user) {Alert.alert("Sign in required","Sign in to view your studio notifications.");return;}
+      const {data,error}=await getSupabaseClient().from("studio_notifications").select("id,title,body,created_at,read_at").eq("user_id",user.id).order("created_at",{ascending:false}).limit(20);
+      if(error) Alert.alert("Notifications",error.message);
+      else if(!data?.length) Alert.alert("You are all caught up","New booking and storage reminders will appear here.");
+      else { await Promise.all(data.filter(n=>!n.read_at).map(n=>getSupabaseClient().rpc("mark_studio_notification_read",{p_notification_id:n.id}))); Alert.alert("Studio notifications",data.map(n=>`${n.read_at?"":"• "}${n.title}\n${n.body}`).join("\n\n")); }
     } else if(name==="Download my data") {
       Alert.alert("Data export","A complete export must be generated by a server-side endpoint so private records can be collected safely. This export endpoint is not configured yet.");
     } else if(name==="Deactivate or delete account") {
@@ -226,7 +306,7 @@ export function SettingsScreen({ onBack }: Props) {
   function logout() {
     Alert.alert("Log out","Sign out of your Dignified Media account on this device?",[
       {text:"Cancel",style:"cancel"},
-      {text:"Log out",style:"destructive",onPress:async()=>{const {error}=await getSupabaseClient().auth.signOut();if(error)Alert.alert("Unable to log out",error.message);}}
+      {text:"Log out",style:"destructive",onPress:async()=>{if(user)await unregisterStudioPushDevice(user.id).catch(()=>{});const {error}=await getSupabaseClient().auth.signOut();if(error)Alert.alert("Unable to log out",error.message);}}
     ]);
   }
 
@@ -250,7 +330,7 @@ export function SettingsScreen({ onBack }: Props) {
       <Text style={s.footer}>DIGNIFIED MEDIA STUDIOS · YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
     </ScrollView>
     <Modal transparent visible={!!modal} animationType="fade" onRequestClose={()=>setModal(null)}>
-      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><>{modal?.field==="password"&&<TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" secureTextEntry style={[s.input,{marginBottom:10}]}/>}<TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="quiet-hours"?"Start time (24-hour HH:MM)":modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"||modal?.field==="quiet-hours"?"numbers-and-punctuation":"default"} style={s.input}/>{modal?.field==="quiet-hours"&&<TextInput value={endValue} onChangeText={setEndValue} placeholder="End time (24-hour HH:MM)" keyboardType="numbers-and-punctuation" style={[s.input,{marginTop:10}]}/>}</><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()||(modal?.field==="password"&&!currentPassword.trim())} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
+      <View style={s.modalShade}><View style={s.modalCard}><Text style={s.modalTitle}>{modal?.title}</Text><>{modal?.field==="password"&&<TextInput value={currentPassword} onChangeText={setCurrentPassword} placeholder="Current password" secureTextEntry style={[s.input,{marginBottom:10}]}/>}<TextInput value={value} onChangeText={setValue} placeholder={modal?.field==="quiet-hours"?"Start time (24-hour HH:MM)":modal?.field==="occasion"?"Occasion name":modal?.field==="password"?"New password":modal?.field==="email"?"New email address":modal?.field==="phone"?"Phone number":"Display name"} secureTextEntry={!!modal?.secure} autoCapitalize={modal?.field==="email"?"none":"sentences"} keyboardType={modal?.field==="email"?"email-address":modal?.field==="phone"||modal?.field==="quiet-hours"?"numbers-and-punctuation":"default"} style={s.input}/>{(modal?.field==="quiet-hours"||modal?.field==="occasion")&&<TextInput value={endValue} onChangeText={setEndValue} placeholder={modal?.field==="occasion"?"Occasion date (YYYY-MM-DD)":"End time (24-hour HH:MM)"} keyboardType="numbers-and-punctuation" style={[s.input,{marginTop:10}]}/>}</><View style={s.modalActions}><Pressable onPress={()=>setModal(null)} style={s.cancel}><Text style={s.cancelText}>Cancel</Text></Pressable><Pressable onPress={()=>void submitInput()} disabled={busy||!value.trim()||(modal?.field==="password"&&!currentPassword.trim())} style={s.confirm}>{busy?<ActivityIndicator color="#FFF"/>:<Text style={s.confirmText}>Save</Text>}</Pressable></View></View></View>
     </Modal>
   </SafeAreaView>;
 }

@@ -3,6 +3,7 @@ import * as Linking from "expo-linking";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { completeSupabaseAuthCallback } from "./completeAuthCallback";
+import { registerStudioPushDevice } from "../notifications/pushRegistration";
 
 type AuthValue = {
   session: Session | null;
@@ -85,6 +86,25 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       removeUrlListener?.();
     };
   }, []);
+
+
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (!userId) return;
+    let active = true;
+    void (async () => {
+      try {
+        const supabase = getSupabaseClient();
+        const { data, error } = await supabase.from("studio_notification_preferences")
+          .select("push_enabled").eq("user_id", userId).maybeSingle();
+        if (!active || error || data?.push_enabled !== true) return;
+        await registerStudioPushDevice(userId);
+      } catch {
+        // Push registration must never block sign-in or session restoration.
+      }
+    })();
+    return () => { active = false; };
+  }, [session?.user?.id]);
 
   return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, authError, recoveryRequired, clearRecovery: () => setRecoveryRequired(false) }}>{children}</AuthContext.Provider>;
 }
