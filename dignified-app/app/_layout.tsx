@@ -1,6 +1,7 @@
 import React, { useEffect } from "react";
 import { Stack, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth/AuthProvider";
 
 Notifications.setNotificationHandler({
@@ -19,7 +20,6 @@ function NotificationNavigation() {
   const router = useRouter();
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener(() => {
-      // The app's customer experience is a tabbed screen inside the root route.
       router.replace("/");
     });
     return () => subscription.remove();
@@ -28,5 +28,12 @@ function NotificationNavigation() {
 }
 
 export default function RootLayout() {
-  return <AuthProvider><NotificationNavigation /><RouterStack screenOptions={{ headerShown: false }} /></AuthProvider>;
+  return (
+    <SafeAreaProvider>
+      <AuthProvider>
+        <NotificationNavigation />
+        <RouterStack screenOptions={{ headerShown: false }} />
+      </AuthProvider>
+    </SafeAreaProvider>
+  );
 }
