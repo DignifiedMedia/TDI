@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Alert, Linking, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Modal, Pressable, SafeAreaView, ScrollView, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import * as Updates from "expo-updates";
+import { checkDignifiedMediaUpdate } from "../updates/appUpdates";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { registerStudioPushDevice, unregisterStudioPushDevice } from "../notifications/pushRegistration";
 import { theme } from "@dignified/shared/theme";
@@ -298,8 +298,7 @@ export function SettingsScreen({ onBack }: Props) {
     } else if(name==="Help centre and FAQs"||name==="Contact support"||name==="Report a problem"||name==="Send feedback") Alert.alert(name,"The verified help centre or support contact has not been configured in this build.");
     else if(name==="Terms and conditions"||name==="Privacy policy"||name==="About Dignified Media") Alert.alert(name,"The official "+name.toLowerCase()+" destination has not yet been configured in the app.");
     else if(name==="Check for updates") {
-      try {if(Updates.isEnabled){const result=await Updates.checkForUpdateAsync();if(result.isAvailable){await Updates.fetchUpdateAsync();Alert.alert("Update ready","The update has been downloaded. Restart the app to apply it.");}else Alert.alert("You're up to date","No new app update is available.");}else Alert.alert("Updates unavailable","Over-the-air updates are not enabled for this build.");}
-      catch(e){Alert.alert("Update check failed",e instanceof Error?e.message:"Please try again.");}
+      void checkDignifiedMediaUpdate(version);
     } else if(name==="App version") Alert.alert("App version",version);
   }
 
