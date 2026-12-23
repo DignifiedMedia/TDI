@@ -6,6 +6,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Video, ResizeMode } from "expo-av";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { useAuth } from "../auth/AuthProvider";
+import { BrandLogo } from "../components/BrandLogo";
 
 type FeedPost = {
   id: string; title: string | null; caption: string | null; post_type: string; allow_comments?: boolean;
@@ -15,7 +16,7 @@ type FeedPost = {
 const FeedVideo = (props: any) => React.createElement(Video as any, props);
 // expo-image native typings can mismatch workspace React peer types; keep the runtime component unchanged.
 const CachedImageComponent = CachedImage as unknown as React.ComponentType<any>;
-const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", ink: "#172033", muted: "#747B89", line: "#E2E5EA" };
+const B = { navy: "#22283E", gold: "#F5C65C", white: "#FFFFFF", ash: "#E9EBEF", ink: "#22283E", muted: "#747B89", line: "#E2E5EA" };
 const inspiration = [
   { title: "Portraits", category: "portraits", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop&q=85" },
   { title: "Weddings", category: "weddings", image: "https://images.unsplash.com/photo-1519741497674-611481863552?w=900&auto=format&fit=crop&q=85" },
@@ -206,7 +207,7 @@ export function HomeFeedScreen({ onBook, onSignIn }: { onBook: () => void; onSig
   return <View style={{flex:1,backgroundColor:B.white}}><ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={B.gold} />} scrollEventThrottle={400} onScroll={({ nativeEvent }) => { const nearBottom = nativeEvent.layoutMeasurement.height + nativeEvent.contentOffset.y >= nativeEvent.contentSize.height - 520; if (nearBottom) void loadMore(); }}>
     <View style={styles.header}>
-      <View style={styles.brandMark}><Text style={styles.brandAperture}>✧</Text></View>
+      <BrandLogo size={42} accessibilityLabel="Dignified Media logo" />
       <View style={{ flex: 1 }}><Text style={styles.brand}>DIGNIFIED MEDIA</Text><Text style={styles.tagline}>CAPTURE YOUR BEAUTY</Text></View>
       <View style={styles.headerIcon}><Text style={styles.headerGlyph}>⌕</Text></View>
       <View style={styles.headerIcon}><Text style={styles.headerGlyph}>♧</Text></View>
@@ -317,7 +318,7 @@ export function HomeFeedScreen({ onBook, onSignIn }: { onBook: () => void; onSig
 const styles = StyleSheet.create({
  page:{flex:1,backgroundColor:"#FFFFFF"},content:{paddingHorizontal:18,paddingTop:12,paddingBottom:120},
  searchInput:{backgroundColor:"#F7F7F5",borderWidth:1,borderColor:B.line,borderRadius:11,paddingHorizontal:13,paddingVertical:11,fontSize:12,color:B.ink,marginBottom:14},updates:{backgroundColor:"#F7F7F5",borderRadius:15,padding:18,marginTop:14},
- header:{flexDirection:"row",alignItems:"center",gap:10,marginBottom:28},brandMark:{width:40,height:40,borderRadius:12,backgroundColor:B.navy,alignItems:"center",justifyContent:"center"},brandAperture:{color:B.gold,fontSize:25},brand:{fontSize:13,fontWeight:"900",letterSpacing:2.1,color:B.navy},tagline:{fontSize:8,letterSpacing:2,color:B.gold,marginTop:3},headerIcon:{width:34,height:34,alignItems:"center",justifyContent:"center"},headerGlyph:{fontSize:25,color:B.navy},
+ header:{flexDirection:"row",alignItems:"center",gap:10,marginBottom:28},brand:{fontSize:13,fontWeight:"900",letterSpacing:2.1,color:B.navy},tagline:{fontSize:8,letterSpacing:2,color:B.gold,marginTop:3},headerIcon:{width:34,height:34,alignItems:"center",justifyContent:"center"},headerGlyph:{fontSize:25,color:B.navy},
  welcome:{fontSize:10,fontWeight:"900",letterSpacing:2,color:B.gold},heading:{fontSize:31,lineHeight:38,fontWeight:"700",color:B.navy,marginTop:9},intro:{fontSize:13,lineHeight:20,color:B.muted,marginTop:8},
  hero:{height:230,borderRadius:20,overflow:"hidden",marginTop:23,justifyContent:"flex-end"},heroImage:{borderRadius:20},heroShade:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(9,20,39,0.42)"},heroCopy:{padding:20},heroEyebrow:{fontSize:9,letterSpacing:2,fontWeight:"900",color:B.gold},heroTitle:{fontSize:25,lineHeight:30,fontWeight:"700",color:B.white,marginTop:8,maxWidth:280},heroButton:{alignSelf:"flex-start",backgroundColor:B.gold,borderRadius:9,paddingHorizontal:15,paddingVertical:11,marginTop:14},heroButtonText:{fontSize:10,fontWeight:"900",letterSpacing:1,color:B.navy},
  sectionHeader:{flexDirection:"row",alignItems:"baseline",justifyContent:"space-between",marginTop:29,marginBottom:13},sectionTitle:{fontSize:18,fontWeight:"800",color:B.navy},sectionHint:{fontSize:8,fontWeight:"800",letterSpacing:1.2,color:B.gold},services:{gap:13,paddingBottom:2},service:{width:116},serviceImage:{width:116,height:112,borderRadius:13,backgroundColor:B.ash},serviceName:{fontSize:12,fontWeight:"700",color:B.navy,marginTop:8},

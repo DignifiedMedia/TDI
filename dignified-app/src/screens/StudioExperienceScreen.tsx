@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Image, Linking, Pressable, ScrollView, Share,
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { theme } from "@dignified/shared/theme";
 import { useAuth } from "../auth/AuthProvider";
+import { BrandLogo } from "../components/BrandLogo";
 
 type Mode = "booking" | "gallery" | "chat" | "profile";
 type Category = { id: string; name: string; description: string | null; price_kobo: number; deposit_kobo: number; duration_minutes: number };
@@ -20,7 +21,7 @@ type Correction = { id: string; photo_id: string; request_type: string; instruct
 type PrintOrder = { id: string; status: string; total_kobo: number; payment_status: string; delivery_method?: string; delivery_address?: string | null; delivery_fee_kobo?: number; tracking_reference: string | null; fulfillment_note: string | null; fulfilled_at: string | null; shipping_carrier?: string | null; tracking_url?: string | null; estimated_delivery_at?: string | null; dispatched_at?: string | null; created_at: string };
 type Checklist = { outfits: boolean; inspiration: boolean; shotList: boolean; location: boolean; timing: boolean };
 type Message = { id: string; sender_id: string | null; sender_kind: "customer" | "staff" | "assistant" | "system"; body: string | null; created_at: string };
-const C = theme.colors;
+const C = { ...theme.colors, navy: "#22283E", gold: "#F5C65C" };
 const money = (kobo: number) => "₦" + (Number(kobo || 0) / 100).toLocaleString("en-NG", { maximumFractionDigits: 0 });
 const dateLabel = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
 const emptyChecklist: Checklist = { outfits: false, inspiration: false, shotList: false, location: false, timing: false };
@@ -32,6 +33,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
+  const [bookingRequestSent, setBookingRequestSent] = useState(false);
   const [categories, setCategories] = useState<Category[]>([]);
   const [addOns, setAddOns] = useState<StudioAddOn[]>([]);
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>([]);
@@ -278,11 +280,11 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(shootDate) || !selectedSlotStart) { setNotice("Check availability and select an available studio time first."); return; }
     const startsAt = new Date(selectedSlotStart);
     if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() <= Date.now()) { setNotice("That studio slot has expired. Check availability again."); return; }
-    setBusy(true); setNotice("");
+    setBusy(true); setNotice(""); setBookingRequestSent(false);
     const result = await supabase.rpc("request_studio_booking", { p_category_id: categoryId, p_starts_at: startsAt.toISOString(), p_notes: bookingNotes.trim() || null, p_add_on_ids: selectedAddOnIds });
     setBusy(false);
     if (result.error) setNotice(result.error.message);
-    else { setBookingNotes(""); setSelectedAddOnIds([]); setAvailableSlots([]); setSelectedSlotStart(""); setNotice("Booking request sent. Your date is not confirmed until the studio accepts it."); await loadBookings(); }
+    else { setBookingNotes(""); setSelectedAddOnIds([]); setAvailableSlots([]); setSelectedSlotStart(""); setBookingRequestSent(true); setNotice("Booking request sent. Your date is not confirmed until the studio accepts it."); await loadBookings(); }
   };
 
   const savePreparation = async (next: Checklist, notes = styleNotes) => {
@@ -562,7 +564,14 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 
   const Header = ({ title, subtitle }: { title: string; subtitle: string }) => <View style={s.header}>
     {!!props.onBack && <Pressable onPress={props.onBack}><Text style={s.back}>← BACK</Text></Pressable>}
-    <Text style={s.eyebrow}>DIGNIFIED MEDIA · CLIENT STUDIO</Text><Text style={s.heading}>{title}</Text><Text style={s.sub}>{subtitle}</Text>
+    <View style={s.headerIdentity}>
+      <BrandLogo size={46} accessibilityLabel="Dignified Media logo" />
+      <View style={{ flex: 1 }}>
+        <Text style={s.eyebrow}>DIGNIFIED MEDIA · CLIENT STUDIO</Text>
+        <Text style={s.heading}>{title}</Text>
+      </View>
+    </View>
+    <Text style={s.sub}>{subtitle}</Text>
   </View>;
   const Notice = () => notice ? <Text style={s.notice}>{notice}</Text> : null;
   const Button = ({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) =>
@@ -573,6 +582,13 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
   return <ScrollView style={s.page} contentContainerStyle={s.body}>
     {props.mode === "booking" && <>
       <Header title="Book your session" subtitle="Choose a studio package and request a date. Staff confirm the booking after checking availability." /><Notice />
+      {bookingRequestSent && <View style={s.bookingConfirmation}>
+        <BrandLogo size={58} accessibilityLabel="Dignified Media booking confirmation" />
+        <View style={{ flex: 1 }}>
+          <Text style={s.bookingConfirmationTitle}>BOOKING REQUEST RECEIVED</Text>
+          <Text style={s.bookingConfirmationCopy}>Your request is with the studio. Your date is not confirmed until the team accepts it.</Text>
+        </View>
+      </View>}
       <Text style={s.section}>STUDIO PACKAGES</Text>
       {categories.length ? categories.map(item => <Pressable key={item.id} onPress={() => { setCategoryId(item.id); setAvailableSlots([]); setSelectedSlotStart(""); }} style={[s.card, categoryId === item.id && s.selected]}>
         <View style={s.row}><Text style={s.cardTitle}>{item.name}</Text><Text style={s.price}>{money(Number(item.price_kobo))}</Text></View>
@@ -792,7 +808,7 @@ export function StudioExperienceScreen(props: { mode: Mode; onBack?: () => void;
 }
 
 const s = StyleSheet.create({
- page:{flex:1,backgroundColor:C.canvas},body:{padding:20,paddingBottom:48},header:{marginBottom:18},back:{color:C.gold,fontSize:11,fontWeight:"900",letterSpacing:1.5,marginBottom:14},
+ page:{flex:1,backgroundColor:C.canvas},body:{padding:20,paddingBottom:48},header:{marginBottom:18},headerIdentity:{flexDirection:"row",alignItems:"center",gap:12},bookingConfirmation:{flexDirection:"row",alignItems:"center",gap:12,backgroundColor:C.navy,padding:14,borderRadius:14,marginBottom:14},bookingConfirmationTitle:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1},bookingConfirmationCopy:{color:C.white,fontSize:11,lineHeight:17,marginTop:5},back:{color:C.gold,fontSize:11,fontWeight:"900",letterSpacing:1.5,marginBottom:14},
  eyebrow:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.8},heading:{color:C.navy,fontSize:30,lineHeight:36,fontWeight:"700",marginTop:8},
  sub:{color:C.muted,fontSize:13,lineHeight:20,marginTop:7},section:{color:C.gold,fontSize:10,fontWeight:"900",letterSpacing:1.5,marginTop:23,marginBottom:10},
  card:{backgroundColor:C.white,borderRadius:15,borderWidth:1,borderColor:C.border,padding:16,marginBottom:11},addOnSummary:{marginTop:8,padding:10,backgroundColor:C.ash,borderRadius:9},selected:{borderColor:C.gold,borderWidth:2},
