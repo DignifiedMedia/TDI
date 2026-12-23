@@ -5,6 +5,7 @@ import * as Linking from "expo-linking";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { completeSupabaseAuthCallback } from "../auth/completeAuthCallback";
 import { useAuth } from "../auth/AuthProvider";
+import { BrandLogo } from "../components/BrandLogo";
 
 WebBrowser.maybeCompleteAuthSession();
 
@@ -130,6 +131,7 @@ export function AuthScreen({ onContinueAsGuest }: { onContinueAsGuest: () => voi
         <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
           <Animated.View style={[s.content, { opacity: entrance, transform: [{ translateY: entrance.interpolate({ inputRange: [0, 1], outputRange: [18, 0] }) }] }]}>
             <View style={s.brandBlock}>
+              <BrandLogo size={88} />
               <Text style={s.brand}>DIGNIFIED MEDIA STUDIOS</Text>
               <Text style={s.eyebrow}>YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
             </View>
@@ -204,13 +206,13 @@ export function AuthScreen({ onContinueAsGuest }: { onContinueAsGuest: () => voi
 
 const s = StyleSheet.create({
   flex:{flex:1},page:{flex:1,backgroundColor:"#F7F7F5"},scroll:{flexGrow:1,justifyContent:"center"},content:{justifyContent:"center",paddingHorizontal:26,paddingVertical:34},
-  brandBlock:{marginBottom:24},brand:{color:"#17243D",fontSize:13,fontWeight:"900",letterSpacing:2},eyebrow:{color:"#B38A48",fontSize:10,fontWeight:"800",letterSpacing:1.5,marginTop:12},
-  title:{fontSize:32,fontWeight:"800",color:"#17243D",marginTop:8},copy:{fontSize:14,lineHeight:22,color:"#737985",marginTop:10,marginBottom:24},
+  brandBlock:{marginBottom:24,alignItems:"flex-start"},brand:{color:"#22283E",fontSize:13,fontWeight:"900",letterSpacing:2},eyebrow:{color:"#F5C65C",fontSize:10,fontWeight:"800",letterSpacing:1.5,marginTop:12},
+  title:{fontSize:32,fontWeight:"800",color:"#22283E",marginTop:8},copy:{fontSize:14,lineHeight:22,color:"#737985",marginTop:10,marginBottom:24},
   google:{height:54,borderWidth:1,borderColor:"#DADDE2",borderRadius:12,alignItems:"center",justifyContent:"center",backgroundColor:"#FFF"},googleText:{fontSize:15,fontWeight:"700",color:"#202633"},
   or:{flexDirection:"row",alignItems:"center",gap:12,marginVertical:20},line:{flex:1,height:1,backgroundColor:"#E1E3E6"},orText:{fontSize:10,color:"#8A8F99",letterSpacing:1,fontWeight:"700"},
-  input:{height:54,borderWidth:1,borderColor:"#E0E2E5",borderRadius:12,paddingHorizontal:15,backgroundColor:"#FFF",fontSize:15,marginBottom:12,color:"#17243D"},
+  input:{height:54,borderWidth:1,borderColor:"#E0E2E5",borderRadius:12,paddingHorizontal:15,backgroundColor:"#FFF",fontSize:15,marginBottom:12,color:"#22283E"},
   passwordRow:{height:54,borderWidth:1,borderColor:"#E0E2E5",borderRadius:12,paddingLeft:15,paddingRight:14,backgroundColor:"#FFF",flexDirection:"row",alignItems:"center",marginBottom:12},
-  passwordInput:{flex:1,height:52,fontSize:15,color:"#17243D"},visibility:{fontSize:10,fontWeight:"900",letterSpacing:1,color:"#9B743A",padding:6},
-  forgot:{textAlign:"right",color:"#9B743A",fontSize:13,fontWeight:"700",marginBottom:14},primary:{height:54,borderRadius:12,backgroundColor:"#17243D",alignItems:"center",justifyContent:"center",marginTop:8},primaryText:{color:"#FFF",fontSize:15,fontWeight:"800"},
-  disabled:{opacity:.6},switch:{textAlign:"center",color:"#9B743A",fontWeight:"800",fontSize:14,marginTop:22},guest:{textAlign:"center",color:"#737985",fontWeight:"700",fontSize:12,marginTop:18},message:{color:"#9A3838",fontSize:12,lineHeight:18,marginBottom:12},legal:{textAlign:"center",color:"#969BA4",fontSize:11,marginTop:24,lineHeight:17}
+  passwordInput:{flex:1,height:52,fontSize:15,color:"#22283E"},visibility:{fontSize:10,fontWeight:"900",letterSpacing:1,color:"#C69A3B",padding:6},
+  forgot:{textAlign:"right",color:"#C69A3B",fontSize:13,fontWeight:"700",marginBottom:14},primary:{height:54,borderRadius:12,backgroundColor:"#22283E",alignItems:"center",justifyContent:"center",marginTop:8},primaryText:{color:"#FFF",fontSize:15,fontWeight:"800"},
+  disabled:{opacity:.6},switch:{textAlign:"center",color:"#C69A3B",fontWeight:"800",fontSize:14,marginTop:22},guest:{textAlign:"center",color:"#737985",fontWeight:"700",fontSize:12,marginTop:18},message:{color:"#9A3838",fontSize:12,lineHeight:18,marginBottom:12},legal:{textAlign:"center",color:"#969BA4",fontSize:11,marginTop:24,lineHeight:17}
 });
