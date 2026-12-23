@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: 'Release tag to publish (for example v1.1.0). Leave blank to build an artifact only.'
+        description: 'Release tag to publish (for example dignified-v1.0.1). Leave blank to build an artifact only.'
         required: false
         type: string
       release_name:
@@ -78,7 +78,7 @@ jobs:
           NODE_ENV: production
         run: |
           pnpm exec expo config --json > /tmp/dignified-expo-config.json
-          node -e "const c=require('/tmp/dignified-expo-config.json'); if(!c.android?.package) throw new Error('Android package identifier missing'); if(c.name!=='Dignified Media') throw new Error('Unexpected app name: '+c.name); console.log('Expo config valid:', c.name, c.version, c.android.package)"
+          node -e "const c=require('/tmp/dignified-expo-config.json'); const safe=require('react-native-safe-area-context/package.json').version; if(!c.android?.package) throw new Error('Android package identifier missing'); if(c.name!=='Dignified Media') throw new Error('Unexpected app name: '+c.name); if(safe!=='4.12.0') throw new Error('Unexpected Safe Area native module version: '+safe); if(!c.android?.permissions?.includes('android.permission.REQUEST_INSTALL_PACKAGES')) throw new Error('APK install permission missing'); console.log('Expo config valid:',c.name,c.version,c.android.package,'Safe Area',safe)"
 
       - name: Generate Android native project
         working-directory: dignified-app
