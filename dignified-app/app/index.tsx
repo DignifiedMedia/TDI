@@ -9,22 +9,24 @@ import { HomeFeedScreen } from "../src/screens/HomeFeedScreen";
 type Tab = "Home" | "Gallery" | "Chat" | "Profile";
 const C = theme.colors;
 
-function Home({ onBook }: { onBook: () => void }) { return <HomeFeedScreen onBook={onBook} />; }
+function Home({ onBook, onSignIn }: { onBook: () => void; onSignIn: () => void }) { return <HomeFeedScreen onBook={onBook} onSignIn={onSignIn} />; }
 function Gallery() { return <View style={s.empty}><Text style={s.eyebrow}>YOUR MEMORIES</Text><Text style={s.heading}>Gallery</Text><Text style={s.muted}>Your delivered photographs will appear here when the studio publishes your private gallery.</Text><View style={s.placeholder}><Text style={s.placeholderIcon}>▧</Text><Text style={s.featureTitle}>No galleries yet</Text><Text style={s.muted}>After your shoot, your photos will be ready here.</Text></View></View>; }
 function Chat() { return <View style={s.empty}><Text style={s.eyebrow}>WE'RE HERE TO HELP</Text><Text style={s.heading}>Chat with us</Text><Text style={s.muted}>Ask about packages, bookings or your gallery. A studio representative can join when needed.</Text><View style={s.placeholder}><Text style={s.placeholderIcon}>✧</Text><Text style={s.featureTitle}>Dignified Assistant</Text><Text style={s.muted}>Your support conversation will appear here.</Text></View></View>; }
 function Profile({ onSettings }: { onSettings: () => void }) { return <View style={s.empty}><Text style={s.eyebrow}>YOUR ACCOUNT</Text><Text style={s.heading}>Profile</Text><View style={s.profileCard}><View style={s.avatar}><Text style={s.avatarText}>D</Text></View><Text style={s.featureTitle}>Your Dignified account</Text><Text style={s.muted}>Manage your contact details, preferences and account security.</Text></View><View style={s.profileRow}><Text style={s.featureTitle}>Dignified Coins</Text><Text style={s.goldLabel}>0 COINS</Text></View><View style={s.profileRow}><Text style={s.featureTitle}>Archive & storage</Text><Text style={s.muted}>Coming soon</Text></View><Pressable onPress={onSettings} style={s.goldButton}><Text style={s.goldButtonText}>⚙  Settings & preferences</Text></Pressable></View>; }
 function Booking({ onClose }: { onClose: () => void }) { return <View style={s.empty}><Pressable onPress={onClose}><Text style={s.goldLabel}>← BACK</Text></Pressable><Text style={s.heading}>Book a session</Text><Text style={s.muted}>Choose from studio portraits, family sessions, weddings, birthdays and event coverage. Live package pricing and availability will load from your account once the backend is connected.</Text><View style={s.placeholder}><Text style={s.featureTitle}>Booking packages</Text><Text style={s.muted}>Packages are being prepared by the studio team.</Text></View><Pressable style={s.goldButton} onPress={onClose}><Text style={s.goldButtonText}>Close</Text></Pressable></View>; }
 
-function HomeIndex() {
+function HomeIndex({ isAuthenticated, onRequireAuth }: { isAuthenticated: boolean; onRequireAuth: () => void }) {
   const [tab, setTab] = useState<Tab>("Home");
   const [booking, setBooking] = useState(false);
   const [settings, setSettings] = useState(false);
-  const screen = settings ? <SettingsScreen onBack={() => setSettings(false)} /> : booking ? <Booking onClose={() => setBooking(false)} /> : tab === "Home" ? <Home onBook={() => setBooking(true)} /> : tab === "Gallery" ? <Gallery /> : tab === "Chat" ? <Chat /> : <Profile onSettings={() => setSettings(true)} />;
+  const openBooking = () => { if (!isAuthenticated) { onRequireAuth(); return; } setBooking(true); };
+  const openTab = (nextTab: Tab) => { if (!isAuthenticated && nextTab !== "Home") { onRequireAuth(); return; } setTab(nextTab); };
+  const screen = settings ? <SettingsScreen onBack={() => setSettings(false)} /> : booking ? <Booking onClose={() => setBooking(false)} /> : tab === "Home" ? <Home onBook={openBooking} onSignIn={onRequireAuth} /> : tab === "Gallery" ? <Gallery /> : tab === "Chat" ? <Chat /> : <Profile onSettings={() => setSettings(true)} />;
   return <SafeAreaView style={s.page}>
     {!settings && tab !== "Home" && <View style={s.top}><Text style={s.brand}>DIGNIFIED</Text><Text style={s.topMeta}>MEDIA STUDIOS</Text></View>}
     <View style={s.screen}>{screen}</View>
-    {!booking && !settings && <View style={s.nav}>{(["Home","Gallery","Chat","Profile"] as Tab[]).map((item) => <Pressable key={item} onPress={() => setTab(item)} style={s.navItem}><Text style={[s.navIcon,tab===item&&s.navActive]}>{item==="Home"?"⌂":item==="Gallery"?"▧":item==="Chat"?"◌":"○"}</Text><Text style={[s.navText,tab===item&&s.navActive]}>{item}</Text></Pressable>)}</View>}
-    {!booking && !settings && <Pressable onPress={() => setBooking(true)} style={s.fab}><Text style={s.fabText}>＋  Book</Text></Pressable>}
+    {!booking && !settings && <View style={s.nav}>{(["Home","Gallery","Chat","Profile"] as Tab[]).map((item) => <Pressable key={item} onPress={() => openTab(item)} style={s.navItem}><Text style={[s.navIcon,tab===item&&s.navActive]}>{item==="Home"?"⌂":item==="Gallery"?"▧":item==="Chat"?"◌":"○"}</Text><Text style={[s.navText,tab===item&&s.navActive]}>{item}</Text></Pressable>)}</View>}
+    {!booking && !settings && <Pressable onPress={openBooking} style={s.fab}><Text style={s.fabText}>＋  Book</Text></Pressable>}
   </SafeAreaView>;
 }
 const s=StyleSheet.create({
@@ -33,8 +35,9 @@ const s=StyleSheet.create({
 
 export default function Index() {
   const { user, loading } = useAuth();
+  const [authOpen, setAuthOpen] = useState(true);
   if (loading) return <SafeAreaView style={s.page}><View style={{flex:1,alignItems:"center",justifyContent:"center"}}><ActivityIndicator color={C.gold} size="large" /></View></SafeAreaView>;
-  // All customer features, including bookings, galleries, chat and settings, require a Supabase session.
-  if (!user) return <AuthScreen />;
-  return <HomeIndex />;
+  // Guests may browse the public studio feed, but private areas and actions open sign-in.
+  if (!user && authOpen) return <AuthScreen onContinueAsGuest={() => setAuthOpen(false)} />;
+  return <HomeIndex isAuthenticated={!!user} onRequireAuth={() => setAuthOpen(true)} />;
 }
