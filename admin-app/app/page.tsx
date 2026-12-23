@@ -1,3 +1,4 @@
+import { StaffAuthGate } from "./components/StaffAuthGate";
 const items = [
   ["Bookings","Calendar, requests and photographer assignments."],
   ["Galleries","Upload and deliver private client galleries."],
@@ -8,7 +9,7 @@ const items = [
   ["Reports","Revenue, unpaid balances and storage usage."]
 ];
 export default function Home() {
-  return <main style={{minHeight:"100vh",background:"#f5f6f8",color:"#111318",fontFamily:"Inter,system-ui",display:"grid",gridTemplateColumns:"240px 1fr"}}>
+  return <StaffAuthGate><main style={{minHeight:"100vh",background:"#f5f6f8",color:"#111318",fontFamily:"Inter,system-ui",display:"grid",gridTemplateColumns:"240px 1fr"}}>
     <aside style={{background:"#101B35",color:"white",padding:28}}>
       <h2 style={{color:"#C8A45D",letterSpacing:3}}>DIGNIFIED</h2><p style={{fontSize:11,letterSpacing:2,color:"#b8c0ce"}}>STAFF WORKSPACE</p>
       <p style={{marginTop:48}}>Overview</p><a href="/operations" style={{display:"block",marginTop:12,color:"#C8A45D",textDecoration:"none",fontWeight:700}}>Studio operations →</a>
@@ -31,5 +32,5 @@ export default function Home() {
       </div>
       <p style={{marginTop:36,fontSize:12,color:"#747B89"}}>TEST WORKSPACE · Client photos are private by default.</p>
     </section>
-  </main>;
+  </main></StaffAuthGate>;
 }

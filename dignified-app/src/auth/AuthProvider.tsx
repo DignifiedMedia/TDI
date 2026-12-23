@@ -1,30 +1,93 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import * as Linking from "expo-linking";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@dignified/shared/supabase";
+import { completeSupabaseAuthCallback } from "./completeAuthCallback";
 import { registerStudioPushDevice } from "../notifications/pushRegistration";
 
-type AuthValue = { session: Session | null; user: User | null; loading: boolean };
-const AuthContext = createContext<AuthValue>({ session: null, user: null, loading: true });
+type AuthValue = {
+  session: Session | null;
+  user: User | null;
+  loading: boolean;
+  authError: string | null;
+  recoveryRequired: boolean;
+  clearRecovery: () => void;
+};
+const AuthContext = createContext<AuthValue>({ session: null, user: null, loading: true, authError: null, recoveryRequired: false, clearRecovery: () => undefined });
 
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const [session, setSession] = useState<Session | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authError, setAuthError] = useState<string | null>(null);
+  const [recoveryRequired, setRecoveryRequired] = useState(false);
+
   useEffect(() => {
     let alive = true;
+    let initialised = false;
+    let authEventObserved = false;
     let unsubscribe: (() => void) | undefined;
+    let removeUrlListener: (() => void) | undefined;
+
+    const handleCallback = async (url: string) => {
+      try {
+        await completeSupabaseAuthCallback(url);
+      } catch (error) {
+        if (alive) setAuthError(error instanceof Error ? error.message : "The sign-in link could not be completed.");
+      }
+    };
+
     try {
       const supabase = getSupabaseClient();
-      const { data } = supabase.auth.onAuthStateChange((_event, next) => {
-        if (alive) { setSession(next); setLoading(false); }
+      const { data } = supabase.auth.onAuthStateChange((event, nextSession) => {
+        authEventObserved = true;
+        if (!alive) return;
+        setSession(nextSession);
+        if (event === "PASSWORD_RECOVERY") setRecoveryRequired(true);
+        if (event === "SIGNED_OUT") setRecoveryRequired(false);
+        if (nextSession) setAuthError(null);
+        if (initialised) setLoading(false);
       });
       unsubscribe = () => data.subscription.unsubscribe();
-      void supabase.auth.getSession().then(({ data: result, error }) => {
-        if (error) throw error;
-        if (alive) { setSession(result.session); setLoading(false); }
-      }).catch(() => { if (alive) { setSession(null); setLoading(false); } });
-    } catch { setSession(null); setLoading(false); }
-    return () => { alive = false; unsubscribe?.(); };
+
+      const urlSubscription = Linking.addEventListener("url", ({ url }) => { void handleCallback(url); });
+      removeUrlListener = () => urlSubscription.remove();
+
+      const initialise = async () => {
+        const [sessionResult, initialUrl] = await Promise.all([
+          supabase.auth.getSession(),
+          Linking.getInitialURL().catch(() => null)
+        ]);
+        if (initialUrl) await handleCallback(initialUrl);
+        if (sessionResult.error) throw sessionResult.error;
+        if (!alive) return;
+        // A callback or auth event may have refreshed the session while getSession
+        // was resolving. Never replace that newer value with an older snapshot.
+        if (!authEventObserved) setSession(sessionResult.data.session);
+        initialised = true;
+        setLoading(false);
+      };
+
+      void initialise().catch(error => {
+        if (!alive) return;
+        if (!authEventObserved) setSession(null);
+        setAuthError(error instanceof Error ? error.message : "Unable to restore your sign-in session.");
+        initialised = true;
+        setLoading(false);
+      });
+    } catch (error) {
+      setSession(null);
+      setAuthError(error instanceof Error ? error.message : "Supabase authentication is not configured.");
+      setLoading(false);
+    }
+
+    return () => {
+      alive = false;
+      unsubscribe?.();
+      removeUrlListener?.();
+    };
   }, []);
+
+
   useEffect(() => {
     const userId = session?.user?.id;
     if (!userId) return;
@@ -37,11 +100,13 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
         if (!active || error || data?.push_enabled !== true) return;
         await registerStudioPushDevice(userId);
       } catch {
-        // Sign-in must not be blocked by an unavailable notification service.
+        // Push registration must never block sign-in or session restoration.
       }
     })();
     return () => { active = false; };
   }, [session?.user?.id]);
-  return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading }}>{children}</AuthContext.Provider>;
+
+  return <AuthContext.Provider value={{ session, user: session?.user ?? null, loading, authError, recoveryRequired, clearRecovery: () => setRecoveryRequired(false) }}>{children}</AuthContext.Provider>;
 }
+
 export const useAuth = () => useContext(AuthContext);

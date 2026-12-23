@@ -45,6 +45,9 @@ jobs:
       - name: Type-check Dignified Media app
         run: pnpm --dir dignified-app typecheck
       - name: Bundle Dignified Media Android JavaScript
+        env:
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: pnpm --dir dignified-app exec expo export --platform android --output-dir /tmp/dignified-android-export
       - name: Type-check staff admin app
         run: pnpm --dir admin-app typecheck

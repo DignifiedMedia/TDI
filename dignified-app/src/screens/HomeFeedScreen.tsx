@@ -13,7 +13,8 @@ type FeedPost = {
   media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
 };
 const FeedVideo = (props: any) => React.createElement(Video as any, props);
-const CachedImageView = (props: any) => React.createElement(CachedImage as any, props);
+// expo-image native typings can mismatch workspace React peer types; keep the runtime component unchanged.
+const CachedImageComponent = CachedImage as unknown as React.ComponentType<any>;
 const B = { navy: "#101D35", gold: "#D7B66D", white: "#FFFFFF", ash: "#E9EBEF", ink: "#172033", muted: "#747B89", line: "#E2E5EA" };
 const inspiration = [
   { title: "Portraits", category: "portraits", image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=900&auto=format&fit=crop&q=85" },
@@ -24,7 +25,7 @@ const inspiration = [
 const postCategorySlug = (post: FeedPost) => post.category?.slug ?? "";
 const heroImage = "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=1400&auto=format&fit=crop&q=88";
 
-export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
+export function HomeFeedScreen({ onBook, onSignIn }: { onBook: () => void; onSignIn: () => void }) {
   const { user } = useAuth();
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [liked, setLiked] = useState<string[]>([]);
@@ -46,6 +47,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   const [comments, setComments] = useState<{id:string;body:string;created_at:string}[]>([]);
   const [commentDraft, setCommentDraft] = useState("");
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
+
+  const requireSignIn = (message: string) => Alert.alert("Sign in required", message, [{ text: "Not now", style: "cancel" }, { text: "Sign in", onPress: onSignIn }]);
 
   const load = useCallback(async () => {
     try { const cached = await AsyncStorage.getItem("dignified-media-public-feed-v1"); if (cached) setPosts(JSON.parse(cached) as FeedPost[]); } catch { /* ignore invalid offline cache */ }
@@ -102,14 +105,16 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     return () => { active = false; };
   }, [supabase, selectedPost?.id, selectedPost?.allow_comments]);
   const addComment = async () => {
-    if (!supabase || !user || !selectedPost || !commentDraft.trim()) { Alert.alert("Sign in required","Sign in to comment on this publication."); return; }
+    if (!user) { requireSignIn("Sign in to comment on this publication."); return; }
+    if (!supabase || !selectedPost || !commentDraft.trim()) return;
     const {error:commentError}=await supabase.from("feed_comments").insert({post_id:selectedPost.id,user_id:user.id,body:commentDraft.trim(),status:"pending"});
     if(commentError) Alert.alert("Comment not submitted",commentError.message);
     else {setCommentDraft("");Alert.alert("Comment submitted","Your comment will appear after studio moderation.");}
   };
   const publicUrl = (path: string, mediaType: string) => supabase?.storage.from("feed-media").getPublicUrl(path, mediaType === "image" ? { transform: { width: 720, quality: 82 } } : undefined).data.publicUrl ?? "";
   const toggle = async (postId: string, kind: "like" | "save") => {
-    if (!supabase || !user) { Alert.alert("Sign in required", "Sign in to appreciate and save studio photography."); return; }
+    if (!user) { requireSignIn("Sign in to appreciate and save studio photography."); return; }
+    if (!supabase) { Alert.alert("Feed unavailable", "The studio connection is not available. Please try again."); return; }
     const current = kind === "like" ? liked : saved;
     const exists = current.includes(postId);
     const table = kind === "like" ? "feed_likes" : "feed_saves";
@@ -128,7 +133,8 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
   const share = async (post: FeedPost) => { try { await Share.share({ message: [post.title, post.caption].filter(Boolean).join("\n") + "\nDignified Media" }); await track(post.id,"share"); } catch { Alert.alert("Share unavailable", "Please try again."); } };
   const report = (post: FeedPost) => {
-    if (!supabase || !user) { Alert.alert("Sign in required","Sign in to report a publication."); return; }
+    if (!user) { requireSignIn("Sign in to report a publication."); return; }
+    if (!supabase) { Alert.alert("Report unavailable", "The studio connection is not available. Please try again."); return; }
     Alert.alert("Report publication","Choose a reason",[
       {text:"Cancel",style:"cancel"},
       ...["Privacy concern","Misleading content","Copyright concern","Inappropriate content"].map(reason=>({
@@ -138,14 +144,15 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
   };
   const refresh = () => { setRefreshing(true); void load(); };
   const chooseContribution = async () => {
-    if (!user) { Alert.alert("Sign in required", "Sign in to submit a photograph for studio review."); return; }
+    if (!user) { requireSignIn("Sign in to submit a photograph for studio review."); return; }
     const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (!permission.granted) { Alert.alert("Photo access needed", "Allow photo library access to choose a photograph."); return; }
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ImagePicker.MediaTypeOptions.All, quality: 0.9, videoMaxDuration: 60 });
     if (!result.canceled) setSelectedAsset(result.assets[0]);
   };
   const submitContribution = () => {
-    if (!supabase || !user || !selectedAsset) { Alert.alert("Choose a photograph", "Select a photograph before submitting."); return; }
+    if (!user) { requireSignIn("Sign in to submit a photograph for studio review."); return; }
+    if (!supabase || !selectedAsset) { Alert.alert("Choose a photograph", "Select a photograph before submitting."); return; }
     Alert.alert("Public display consent", "I confirm that I own this photograph or have permission to share it, and I consent to its public display on the Dignified Media feed if approved.", [
       { text: "Cancel", style: "cancel" },
       { text: "I agree & submit", onPress: () => { void (async () => {
@@ -193,7 +200,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     const imageStyle = [styles.postImage, index % 3 === 0 && styles.tallImage];
     return media?.media_type === "video"
       ? <FeedVideo source={{ uri }} style={imageStyle} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false} />
-      : <CachedImageView source={{ uri }} style={imageStyle} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
+      : <CachedImageComponent source={{ uri }} style={imageStyle} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media?.alt_text || post.title || "Dignified Media photograph"} />;
   };
 
   return <View style={{flex:1,backgroundColor:B.white}}><ScrollView style={styles.page} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}
@@ -218,7 +225,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
     <View style={styles.sectionHeader}><Text style={styles.sectionTitle}>Explore services</Text><Text style={styles.sectionHint}>FIND YOUR MOMENT</Text></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.services}>
       {inspiration.map(item => <Pressable key={item.category} onPress={() => { setCategory(item.category); }} style={styles.service}>
-        <CachedImageView source={{ uri: item.image }} style={styles.serviceImage} contentFit="cover" cachePolicy="disk" transition={180} /><Text style={styles.serviceName}>{item.title}</Text>
+        <CachedImageComponent source={{ uri: item.image }} style={styles.serviceImage} contentFit="cover" cachePolicy="disk" transition={180} /><Text style={styles.serviceName}>{item.title}</Text>
       </Pressable>)}
     </ScrollView>
 
@@ -234,7 +241,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
       <Text style={styles.contributeCopy}>Client photographs are reviewed by our studio team before they can appear publicly.</Text>
       <TextInput value={contributionTitle} onChangeText={setContributionTitle} placeholder="Give your photograph a title (optional)" placeholderTextColor={B.muted} style={styles.contributeInput} />
       <TextInput value={contributionCaption} onChangeText={setContributionCaption} placeholder="Add a short caption (optional)" placeholderTextColor={B.muted} style={[styles.contributeInput,{height:72,textAlignVertical:"top"}]} multiline />
-      {selectedAsset ? (selectedAsset.type === "video" ? <FeedVideo source={{uri:selectedAsset.uri}} style={styles.selectedPreview} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/> : <CachedImageView source={{uri:selectedAsset.uri}} style={styles.selectedPreview} contentFit="cover" cachePolicy="disk" transition={180} />) : null}
+      {selectedAsset ? (selectedAsset.type === "video" ? <FeedVideo source={{uri:selectedAsset.uri}} style={styles.selectedPreview} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/> : <CachedImageComponent source={{uri:selectedAsset.uri}} style={styles.selectedPreview} contentFit="cover" cachePolicy="disk" transition={180} />) : null}
       <View style={{flexDirection:"row",gap:9,flexWrap:"wrap"}}>
         <Pressable onPress={() => void chooseContribution()} style={styles.chooseButton}><Text style={styles.chooseButtonText}>{selectedAsset ? "CHANGE PHOTOGRAPH" : "CHOOSE PHOTOGRAPH"}</Text></Pressable>
         {selectedAsset ? <Pressable disabled={submitting} onPress={submitContribution} style={styles.submitButton}><Text style={styles.submitButtonText}>{submitting ? "SUBMITTING…" : "SUBMIT FOR REVIEW"}</Text></Pressable> : null}
@@ -285,7 +292,7 @@ export function HomeFeedScreen({ onBook }: { onBook: () => void }) {
             const uri=publicUrl(media.storage_path,media.media_type);
             return media.media_type==="video"
               ? <FeedVideo key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12}} useNativeControls resizeMode={ResizeMode.COVER} shouldPlay={false}/>
-              : <CachedImageView key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12,backgroundColor:B.ash}} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media.alt_text || selectedPost.title || "Dignified Media collection image"}/>;
+              : <CachedImageComponent key={media.storage_path} source={{uri}} style={{width:260,height:300,borderRadius:12,backgroundColor:B.ash}} contentFit="cover" cachePolicy="disk" transition={180} accessibilityLabel={media.alt_text || selectedPost.title || "Dignified Media collection image"}/>;
           })}
         </ScrollView>
         <Text style={styles.detailTitle}>{selectedPost.title || "Dignified Media collection"}</Text>
@@ -321,5 +328,6 @@ const styles = StyleSheet.create({
  contributeCard:{backgroundColor:"#F7F7F5",borderRadius:16,padding:17,marginTop:28},contributeEyebrow:{fontSize:9,letterSpacing:1.7,fontWeight:"900",color:"#A47A2D"},contributeTitle:{fontSize:18,lineHeight:23,fontWeight:"800",color:B.navy,marginTop:8},contributeCopy:{fontSize:11,lineHeight:17,color:B.muted,marginTop:5},contributeInput:{backgroundColor:B.white,borderWidth:1,borderColor:B.line,borderRadius:9,padding:11,fontSize:12,color:B.ink,marginTop:10},selectedPreview:{width:110,height:110,borderRadius:10,marginTop:10},chooseButton:{backgroundColor:B.navy,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},chooseButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.white},submitButton:{backgroundColor:B.gold,paddingHorizontal:12,paddingVertical:11,borderRadius:9,marginTop:12},submitButtonText:{fontSize:9,fontWeight:"900",letterSpacing:.5,color:B.navy},review:{backgroundColor:"#F7F7F5",padding:19,borderRadius:15,marginTop:28},reviewTitle:{fontSize:17,fontWeight:"800",color:B.navy,marginTop:8},reviewText:{fontSize:12,lineHeight:18,color:B.muted,marginTop:5},
  detailOverlay:{...StyleSheet.absoluteFillObject,backgroundColor:"rgba(10,18,32,0.72)",justifyContent:"center",padding:18},detailCard:{backgroundColor:B.white,borderRadius:18,padding:14,maxHeight:"85%"},detailClose:{fontSize:10,fontWeight:"900",color:B.navy,letterSpacing:1},detailTitle:{fontSize:20,fontWeight:"800",color:B.navy,marginTop:12},detailCopy:{fontSize:13,lineHeight:19,color:B.muted,marginTop:7},
  mySubmissions:{marginTop:20,padding:16,borderWidth:1,borderColor:B.line,borderRadius:14},submissionRow:{flexDirection:"row",alignItems:"center",paddingVertical:10,borderTopWidth:1,borderTopColor:B.line},withdrawText:{fontSize:9,fontWeight:"900",color:"#A33B32"},changeNote:{fontSize:10,lineHeight:15,color:"#8A672A",marginTop:4},
+
   closing:{backgroundColor:B.navy,borderRadius:17,padding:20,marginTop:14},closingTitle:{fontSize:22,lineHeight:27,color:B.white,fontWeight:"800"},closingText:{fontSize:12,color:"#D9DFE8",marginTop:7},closingButton:{alignSelf:"flex-start",backgroundColor:B.gold,paddingHorizontal:14,paddingVertical:11,borderRadius:9,marginTop:15},closingButtonText:{fontSize:10,color:B.navy,fontWeight:"900",letterSpacing:1}
 });

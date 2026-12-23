@@ -67,6 +67,11 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --filter @dignified/client... --no-frozen-lockfile
 
+      - name: Verify Expo SDK 52 native module versions
+        working-directory: dignified-app
+        run: |
+          node -e "const a=require('expo-modules-autolinking/package.json').version; const c=require('expo-modules-core/package.json').version; console.log({expoModulesAutolinking:a,expoModulesCore:c}); if(a!=='2.0.8'||c!=='2.2.3') process.exit(1)"
+
       - name: Validate Dignified Media Expo configuration
         working-directory: dignified-app
         env:
@@ -85,6 +90,8 @@ jobs:
         working-directory: dignified-app/android
         env:
           NODE_ENV: production
+          EXPO_PUBLIC_SUPABASE_URL: ${{ secrets.EXPO_PUBLIC_SUPABASE_URL }}
+          EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           chmod +x ./gradlew
           ./gradlew --no-daemon --stacktrace assembleRelease
