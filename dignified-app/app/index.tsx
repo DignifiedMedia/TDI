@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ActivityIndicator, SafeAreaView, ScrollView, Pressable, StyleSheet, Text, View } from "react-native";
 import { theme } from "@dignified/shared/theme";
 import { useAuth } from "../src/auth/AuthProvider";
@@ -19,6 +19,13 @@ function HomeIndex({ isAuthenticated, onRequireAuth }: { isAuthenticated: boolea
   const [tab, setTab] = useState<Tab>("Home");
   const [booking, setBooking] = useState(false);
   const [settings, setSettings] = useState(false);
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setTab("Home");
+      setBooking(false);
+      setSettings(false);
+    }
+  }, [isAuthenticated]);
   const openBooking = () => { if (!isAuthenticated) { onRequireAuth(); return; } setBooking(true); };
   const openTab = (nextTab: Tab) => { if (!isAuthenticated && nextTab !== "Home") { onRequireAuth(); return; } setTab(nextTab); };
   const screen = settings ? <SettingsScreen onBack={() => setSettings(false)} /> : booking ? <Booking onClose={() => setBooking(false)} /> : tab === "Home" ? <Home onBook={openBooking} onSignIn={onRequireAuth} /> : tab === "Gallery" ? <Gallery /> : tab === "Chat" ? <Chat /> : <Profile onSettings={() => setSettings(true)} />;
