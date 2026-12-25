@@ -3,6 +3,7 @@ import { ActivityIndicator, Pressable, SafeAreaView, StyleSheet, Text, View } fr
 import { useRouter } from "expo-router";
 import { useAuth } from "../src/auth/AuthProvider";
 import { NotificationInboxScreen } from "../src/screens/NotificationInboxScreen";
+import type { NotificationDestination } from "../src/notifications/navigation";
 
 export default function NotificationsRoute() {
   const router = useRouter();
@@ -21,7 +22,11 @@ export default function NotificationsRoute() {
     </SafeAreaView>;
   }
 
-  return <NotificationInboxScreen onBack={() => router.back()} />;
+  const openDestination = (destination: NotificationDestination) => {
+    router.replace({ pathname: "/", params: { destination, notificationEvent: String(Date.now()) } });
+  };
+
+  return <NotificationInboxScreen onBack={() => router.back()} onOpenDestination={openDestination} />;
 }
 
 const s = StyleSheet.create({
