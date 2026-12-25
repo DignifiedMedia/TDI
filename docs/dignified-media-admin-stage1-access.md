@@ -76,3 +76,12 @@ The source-only migration \`supabase/migrations/20261225185000_studio_staff_noti
 Publishing a public Dignified Media post with type \`announcement\` also creates a customer \`studio_news\` inbox/push item only for profiles whose \`studio_notification_preferences.marketing_messages\` preference is explicitly true. Customers who have not opted into marketing notifications are not added to the announcement audience. Existing customer notification RLS and the push-delivery queue are reused; staff alerts remain separate.
 
 This migration has not been applied to the live Supabase project. Do not deploy it until it has been validated on a non-production database. No paid Supabase branch is to be created.
+
+
+## Customer notification inbox follow-up
+
+The Dignified Media mobile app now has a dedicated \`/notifications\` screen. The **Settings → Notifications → Notification inbox** action opens it, and tapping a push notification opens the inbox as well. It lists the authenticated user's notifications whose \`scheduled_for\` time has arrived, with unread counts, category filters, refresh, individual mark-as-read and mark-all-as-read controls.
+
+The inbox reads only the signed-in user's rows and marks them read through the existing authenticated \`mark_studio_notification_read\` RPC. The source-only migration \`supabase/migrations/20261225190000_studio_customer_notification_inbox.sql\` adds a row-owner update policy and grants update permission only on \`read_at\`, without exposing push-delivery fields to the mobile client.
+
+This migration is not deployed to the live database. Validate it together with the previously added staff-notification migration before any production rollout.

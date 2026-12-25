@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useRouter } from "expo-router";
 import { ActivityIndicator, SafeAreaView, Pressable, StyleSheet, Text, View } from "react-native";
 import { theme } from "@dignified/shared/theme";
 import { BrandLogo } from "../src/components/BrandLogo";
@@ -14,6 +15,7 @@ const C = { ...theme.colors, navy: "#22283E", gold: "#F5C65C" };
 function Home({ onBook, onSignIn }: { onBook: () => void; onSignIn: () => void }) { return <HomeFeedScreen onBook={onBook} onSignIn={onSignIn} />; }
 
 function HomeIndex({ isAuthenticated, onRequireAuth }: { isAuthenticated: boolean; onRequireAuth: () => void }) {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("Home");
   const [booking, setBooking] = useState(false);
   const [settings, setSettings] = useState(false);
@@ -27,7 +29,7 @@ function HomeIndex({ isAuthenticated, onRequireAuth }: { isAuthenticated: boolea
   const openBooking = () => { if (!isAuthenticated) { onRequireAuth(); return; } setBooking(true); };
   const openTab = (nextTab: Tab) => { if (!isAuthenticated && nextTab !== "Home") { onRequireAuth(); return; } setTab(nextTab); };
   const screen = settings
-    ? <SettingsScreen onBack={() => setSettings(false)} />
+    ? <SettingsScreen onBack={() => setSettings(false)} onOpenNotifications={() => router.push("/notifications")} />
     : booking
       ? <StudioExperienceScreen mode="booking" onBack={() => setBooking(false)} />
       : tab === "Home"

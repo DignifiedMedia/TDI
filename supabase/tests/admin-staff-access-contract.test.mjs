@@ -137,3 +137,34 @@ test("dashboard and staff navigation expose the notification centre", () => {
   assert.match(dashboard, /href="\/notifications"/);
   assert.match(workspace, /href="\/notifications"/);
 });
+
+
+const customerNotificationMigration = readFileSync("supabase/migrations/20261225190000_studio_customer_notification_inbox.sql", "utf8");
+const notificationScreen = readFileSync("dignified-app/src/screens/NotificationInboxScreen.tsx", "utf8");
+const settingsScreen = readFileSync("dignified-app/src/screens/SettingsScreen.tsx", "utf8");
+const notificationRoute = readFileSync("dignified-app/app/notifications.tsx", "utf8");
+const rootLayout = readFileSync("dignified-app/app/_layout.tsx", "utf8");
+
+test("customer notification inbox uses the user's private notification rows and scheduled visibility", () => {
+  assert.match(notificationScreen, /from\("studio_notifications"\)/);
+  assert.match(notificationScreen, /\.eq\("user_id", user\.id\)/);
+  assert.match(notificationScreen, /\.lte\("scheduled_for"/);
+  assert.match(notificationScreen, /\.order\("created_at", \{ ascending: false \}\)/);
+  assert.match(notificationScreen, /NotificationInboxScreen/);
+  assert.match(notificationRoute, /NotificationInboxScreen/);
+});
+
+test("customer inbox marks messages through the existing authenticated RPC", () => {
+  assert.match(notificationScreen, /rpc\("mark_studio_notification_read"/);
+  assert.match(notificationScreen, /Mark all as read/);
+  assert.match(customerNotificationMigration, /create policy studio_notifications_mark_own/);
+  assert.match(customerNotificationMigration, /grant update \(read_at\)/);
+  assert.match(settingsScreen, /onOpenNotifications\?\.\(\)/);
+});
+
+test("notification settings and push-tap navigation open the customer inbox route", () => {
+  const root = readFileSync("dignified-app/app/index.tsx", "utf8");
+  assert.match(root, /router\.push\("\/notifications"\)/);
+  assert.match(rootLayout, /router\.push\("\/notifications"\)/);
+  assert.match(notificationRoute, /Sign in to view notifications/);
+});

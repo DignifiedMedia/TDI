@@ -20,7 +20,7 @@ function NotificationNavigation() {
   const router = useRouter();
   useEffect(() => {
     const subscription = Notifications.addNotificationResponseReceivedListener(() => {
-      router.replace("/");
+      router.push("/notifications");
     });
     return () => subscription.remove();
   }, [router]);
