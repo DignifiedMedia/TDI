@@ -72,7 +72,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   course_title text;
   recipient uuid;
@@ -110,7 +110,7 @@ begin
 
   return new;
 end;
-$;
+$$;
 
 revoke all on function public.notify_institute_lesson_added() from public, anon, authenticated;
 
