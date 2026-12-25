@@ -169,7 +169,6 @@ test("notification settings opens the inbox while push taps route to a customer 
   assert.ok(rootLayout.includes("router.replace"));
   assert.ok(notificationRoute.includes("Sign in to view notifications"));
 });
-});
 
 
 const scheduledFeedMigration = readFileSync("supabase/migrations/20261225191000_dignified_scheduled_feed_customer_delivery.sql", "utf8");
