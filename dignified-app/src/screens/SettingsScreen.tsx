@@ -36,7 +36,7 @@ const groups: { title: string; rows: Row[] }[] = [
     {name:"Course announcements",desc:"Updates from The Dignified Institute"},
     {name:"Lesson reminders",desc:"Alerts for new lessons and learning activities"},
     {name:"Enrollment and progress updates",desc:"Changes to your enrolments and learning progress"},
-    {name:"Certificates and completion",desc:"When course completion or certificates are available"}
+    {name:"Course completion updates",desc:"When you complete an Institute course"}
   ]},
   { title: "NOTIFICATIONS", rows: [
     {name:"New messages",desc:"Messages and conversation requests"},
@@ -89,7 +89,7 @@ const defaults: Preferences = {
   "Appearance and theme":"light", "Reduce motion":false, "Larger text":false, "High contrast":false, "Content preferences":true,
   "Auto-play videos":false, "Download preferences":"wifi",
   "New messages":true,"Push notifications":false,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
-  "Course announcements":true,"Lesson reminders":true,"Enrollment and progress updates":true,"Certificates and completion":true,
+  "Course announcements":true,"Lesson reminders":true,"Enrollment and progress updates":true,"Course completion updates":true,
   "Booking updates":true,"Gallery uploads":true,"Storage renewal reminders":true,"Occasion reminders":false,"Payment updates":true,
   "Promotions and announcements":false,"New posts and media":true,"Account and security alerts":true,
   "Important service updates":true,"Quiet hours enabled":false,"Profile visibility":"private",
@@ -133,7 +133,7 @@ export function SettingsScreen({ onBack }: Props) {
             "Course announcements":data.course_announcements,
             "Lesson reminders":data.lesson_reminders,
             "Enrollment and progress updates":data.enrollment_progress_updates,
-            "Certificates and completion":data.course_completion_updates
+            "Course completion updates":data.course_completion_updates
           };
         }
         if(active) setPrefs({...defaults,...localPrefs,...(remote&&typeof remote==="object"?remote:{}),...serverNotifications});
@@ -169,7 +169,7 @@ export function SettingsScreen({ onBack }: Props) {
           "Course announcements":nextPrefs["Course announcements"]===true,
           "Lesson reminders":nextPrefs["Lesson reminders"]===true,
           "Enrollment and progress updates":nextPrefs["Enrollment and progress updates"]===true,
-          "Certificates and completion":nextPrefs["Certificates and completion"]===true
+          "Course completion updates":nextPrefs["Course completion updates"]===true
         };
         if(Object.prototype.hasOwnProperty.call(notificationFields,key)) {
           const {error:preferenceError}=await supabase.from("studio_notification_preferences").upsert({
@@ -185,7 +185,7 @@ export function SettingsScreen({ onBack }: Props) {
             course_announcements:notificationFields["Course announcements"],
             lesson_reminders:notificationFields["Lesson reminders"],
             enrollment_progress_updates:notificationFields["Enrollment and progress updates"],
-            course_completion_updates:notificationFields["Certificates and completion"]
+            course_completion_updates:notificationFields["Course completion updates"]
           },{onConflict:"user_id"});
           if(preferenceError) throw preferenceError;
           if(key==="Push notifications") {
