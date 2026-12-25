@@ -40,6 +40,13 @@ begin
     where e.course_id = new.id
       and e.status = 'active'
   loop
+    if exists (
+      select 1 from public.studio_notification_preferences p
+      where p.user_id = recipient and p.course_announcements = false
+    ) then
+      continue;
+    end if;
+
     insert into public.studio_notifications(
       user_id, notification_type, title, body, action_path, dedupe_key
     )
@@ -94,6 +101,13 @@ begin
     where m.id = new.module_id
       and e.status = 'active'
   loop
+    if exists (
+      select 1 from public.studio_notification_preferences p
+      where p.user_id = recipient and p.lesson_reminders = false
+    ) then
+      continue;
+    end if;
+
     insert into public.studio_notifications(
       user_id, notification_type, title, body, action_path, dedupe_key
     )
@@ -157,6 +171,16 @@ begin
     status_key := 'active';
   end if;
 
+  if (new.status = 'completed' and exists (
+        select 1 from public.studio_notification_preferences p
+        where p.user_id = new.student_id and p.course_completion_updates = false
+      )) or (new.status = 'active' and exists (
+        select 1 from public.studio_notification_preferences p
+        where p.user_id = new.student_id and p.enrollment_progress_updates = false
+      )) then
+    return new;
+  end if;
+
   insert into public.studio_notifications(
     user_id, notification_type, title, body, action_path, dedupe_key
   )
@@ -212,6 +236,13 @@ begin
     and c.status = 'published';
 
   if course_title is null then
+    return new;
+  end if;
+
+  if exists (
+    select 1 from public.studio_notification_preferences p
+    where p.user_id = new.student_id and p.enrollment_progress_updates = false
+  ) then
     return new;
   end if;
 
