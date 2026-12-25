@@ -200,8 +200,8 @@ using (public.is_studio_finance_staff());
 drop policy if exists studio_print_orders_staff_update on public.studio_print_orders;
 create policy studio_print_orders_staff_update on public.studio_print_orders
 for update to authenticated
-using (public.is_studio_finance_staff())
-with check (public.is_studio_finance_staff());
+using (public.has_studio_staff_role(array['owner','manager']::text[]))
+with check (public.has_studio_staff_role(array['owner','manager']::text[]));
 
 drop policy if exists studio_print_order_items_staff_read on public.studio_print_order_items;
 create policy studio_print_order_items_staff_read on public.studio_print_order_items
