@@ -51,3 +51,17 @@ The GitHub checks cover:
 - Deno typecheck for the staff-access Edge Function
 
 These checks do not replace a database migration test or a live Auth invitation test. Those remain blocked until a non-production test environment is available. No paid Supabase branch is created as part of this stage.
+
+## Admin workspace routes
+
+The Stage 1 admin is split into dedicated workspaces while reusing the existing operational workflows:
+
+- `/` — role-aware dashboard with counts for only the work queues visible to the signed-in staff role.
+- `/chats` — customer conversations, message replies and human handoff resolution. The loader fetches only staff membership and conversation data.
+- `/orders` — studio calendar, bookings, QR event galleries, guest-upload review, correction requests, archive retrieval, print orders and fulfilment settings. It does not fetch the customer chat inbox.
+- `/finance` — read-only payment and print-order review.
+- `/feed` — feed publishing and moderation.
+- `/team` — owner-only staff invitations, role changes and deactivation.
+- `/settings` — studio settings navigation and configuration roadmap.
+
+The legacy `/operations` route remains available as a compatibility view. The new dashboard, Chats and Orders routes are the primary staff navigation.
