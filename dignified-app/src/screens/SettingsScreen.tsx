@@ -34,7 +34,7 @@ const groups: { title: string; rows: Row[] }[] = [
   ]},
   { title: "LEARNING & TDI", rows: [
     {name:"Course announcements",desc:"Updates from The Dignified Institute"},
-    {name:"Lesson reminders",desc:"Reminders for upcoming lessons and learning activities"},
+    {name:"Lesson reminders",desc:"Alerts for new lessons and learning activities"},
     {name:"Enrollment and progress updates",desc:"Changes to your enrolments and learning progress"},
     {name:"Certificates and completion",desc:"When course completion or certificates are available"}
   ]},
