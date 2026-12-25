@@ -122,8 +122,8 @@ jobs:
         if: (github.event_name == 'workflow_dispatch' && inputs.release_tag != '') || (github.event_name == 'push' && github.ref == 'refs/heads/main')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || 'dignified-v1.0.2' }}
-          name: ${{ inputs.release_name || 'Dignified Media v1.0.2' }}
+          tag_name: ${{ inputs.release_tag || 'dignified-v1.0.3' }}
+          name: ${{ inputs.release_name || 'Dignified Media v1.0.3' }}
           files: dist/Dignified-Media-Android.apk
           generate_release_notes: true
           fail_on_unmatched_files: true

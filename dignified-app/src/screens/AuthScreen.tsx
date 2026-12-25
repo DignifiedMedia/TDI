@@ -48,13 +48,11 @@ export function AuthScreen({ onContinueAsGuest }: { onContinueAsGuest: () => voi
     setMessage(null);
     try {
       const supabase = getSupabaseClient();
-      const redirectTo = Linking.createURL("auth/callback");
       const result = mode === "signup"
         ? await supabase.auth.signUp({
             email: normalizedEmail,
             password,
             options: {
-              emailRedirectTo: redirectTo,
               data: { display_name: name.trim(), full_name: name.trim() }
             }
           })
@@ -62,7 +60,7 @@ export function AuthScreen({ onContinueAsGuest }: { onContinueAsGuest: () => voi
 
       if (result.error) throw result.error;
       if (mode === "signup" && !result.data.session) {
-        setMessage("Account created. Check your email and open the confirmation link to activate your account.");
+        setMessage("Your account was created, but Supabase did not return a sign-in session. The Dignified Media Auth project must have Email > Confirm email turned off for instant access. Please try again after that setting is changed.");
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Please try again.");
@@ -172,7 +170,7 @@ export function AuthScreen({ onContinueAsGuest }: { onContinueAsGuest: () => voi
               <Text style={s.eyebrow}>YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
             </View>
             <Text style={s.title}>{mode === "signin" ? "Welcome back" : "Create your account"}</Text>
-            <Text style={s.copy}>Sign in to book shoots, access your private galleries and manage your photography experience.</Text>
+            <Text style={s.copy}>{mode === "signup" ? "Create your account and go straight to the Dignified Media feed. Your private galleries and bookings stay protected inside your account." : "Sign in to book shoots, access your private galleries and manage your photography experience."}</Text>
 
             <Pressable disabled={busy} onPress={googleSignIn} style={[s.google, busy && s.disabled]}>
               <Text style={s.googleText}>G   Continue with Google</Text>

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
+import { AppState, type AppStateStatus } from "react-native";
 import * as Linking from "expo-linking";
 import type { Session, User } from "@supabase/supabase-js";
 import { getSupabaseClient } from "@dignified/shared/supabase";
@@ -69,7 +70,8 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
 
       void initialise().catch(error => {
         if (!alive) return;
-        if (!authEventObserved) setSession(null);
+        // A failed restore is not an instruction to sign out. Keep any session
+        // already delivered by the auth listener and retry when the app resumes.
         setAuthError(error instanceof Error ? error.message : "Unable to restore your sign-in session.");
         initialised = true;
         setLoading(false);
@@ -87,6 +89,37 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     };
   }, []);
 
+  // Native apps must pause Supabase's refresh timer while backgrounded and
+  // restart it as soon as they become active. Refresh the stored session on
+  // foregrounding so an expired access token can rotate before protected
+  // screens make requests.
+  useEffect(() => {
+    let supabase;
+    try {
+      supabase = getSupabaseClient();
+    } catch {
+      return;
+    }
+
+    const handleAppState = (state: AppStateStatus) => {
+      if (state === "active") {
+        void supabase.auth.startAutoRefresh();
+        void supabase.auth.getSession().catch(() => {
+          // Preserve the current UI state during transient network/storage errors.
+          // The SDK will retry refresh on its next scheduled cycle.
+        });
+      } else {
+        void supabase.auth.stopAutoRefresh();
+      }
+    };
+
+    handleAppState(AppState.currentState ?? "active");
+    const subscription = AppState.addEventListener("change", handleAppState);
+    return () => {
+      subscription.remove();
+      void supabase.auth.stopAutoRefresh();
+    };
+  }, []);
 
   useEffect(() => {
     const userId = session?.user?.id;
