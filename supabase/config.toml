@@ -20,3 +20,9 @@ verify_jwt = false
 
 [functions.studio-support-assistant]
 verify_jwt = true
+
+# Dignified Media uses password-based signup with immediate session creation.
+# New accounts should enter the public feed without an email-confirmation step.
+[auth.email]
+enable_signup = true
+enable_confirmations = false
