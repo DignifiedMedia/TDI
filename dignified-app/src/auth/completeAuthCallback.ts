@@ -10,10 +10,24 @@ function readParam(value: unknown): string | undefined {
   return undefined;
 }
 
+function callbackParams(url: string) {
+  const parsed = Linking.parse(url);
+  const queryFromLinking = parsed.queryParams ?? {};
+  const hashIndex = url.indexOf("#");
+  const withoutHash = hashIndex >= 0 ? url.slice(0, hashIndex) : url;
+  const queryIndex = withoutHash.indexOf("?");
+  const query = new URLSearchParams(queryIndex >= 0 ? withoutHash.slice(queryIndex + 1) : "");
+  const fragment = new URLSearchParams(hashIndex >= 0 ? url.slice(hashIndex + 1).replace(/^\?/, "") : "");
+
+  return (name: string) =>
+    readParam(queryFromLinking[name]) ?? query.get(name) ?? fragment.get(name) ?? undefined;
+}
+
 /**
- * Completes Supabase PKCE callbacks opened from an email link or an OAuth browser.
- * The in-flight map prevents the app-link listener and the browser result handler
- * from trying to exchange the same one-time authorization code twice.
+ * Completes Supabase PKCE callbacks from Google OAuth and email links.
+ * Some native browser implementations return the redirect URL directly, while
+ * Android may dismiss the Custom Tab after delivering the URL through Linking.
+ * The in-flight map prevents both paths from exchanging a one-time code twice.
  */
 export function completeSupabaseAuthCallback(url: string): Promise<boolean> {
   if (completed.has(url)) return Promise.resolve(true);
@@ -21,27 +35,30 @@ export function completeSupabaseAuthCallback(url: string): Promise<boolean> {
   if (existing) return existing;
 
   const operation = (async () => {
-    const params = Linking.parse(url).queryParams ?? {};
-    const providerError = readParam(params.error_description) ?? readParam(params.error);
+    const getParam = callbackParams(url);
+    const providerError = getParam("error_description") ?? getParam("error");
     if (providerError) throw new Error(providerError);
 
-    const code = readParam(params.code);
+    const code = getParam("code");
     const supabase = getSupabaseClient();
+
     if (code) {
       const { error } = await supabase.auth.exchangeCodeForSession(code);
       if (error) throw error;
       completed.add(url);
-      if (completed.size > 20) completed.clear();
+      if (completed.size > 30) completed.clear();
       return true;
     }
 
-    const access_token = readParam(params.access_token);
-    const refresh_token = readParam(params.refresh_token);
+    // Support legacy/implicit callbacks as a compatibility fallback. New app
+    // sign-ins use PKCE and should return an authorization code instead.
+    const access_token = getParam("access_token");
+    const refresh_token = getParam("refresh_token");
     if (access_token && refresh_token) {
       const { error } = await supabase.auth.setSession({ access_token, refresh_token });
       if (error) throw error;
       completed.add(url);
-      if (completed.size > 20) completed.clear();
+      if (completed.size > 30) completed.clear();
       return true;
     }
 
