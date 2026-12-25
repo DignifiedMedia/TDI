@@ -45,7 +45,7 @@ export default function FeedAdminPage() {
   const load = useCallback(async () => {
     if (!supabase || !user) return;
     const { data: membership, error: membershipError } = await supabase.from("staff_memberships")
-      .select("id").eq("user_id", user.id).eq("brand", "studio").in("role", ["owner", "manager"]).maybeSingle();
+      .select("id").eq("user_id", user.id).eq("brand", "studio").in("role", ["owner", "manager", "moderator"]).maybeSingle();
     if (membershipError || !membership) { setAuthorised(false); setMessage("This account is not authorised to manage Dignified Media publishing."); return; }
     setAuthorised(true);
     const [p, s, c, sec, rep, events, comments] = await Promise.all([
