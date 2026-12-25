@@ -3,6 +3,8 @@ import { Stack, useRouter } from "expo-router";
 import * as Notifications from "expo-notifications";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider } from "../src/auth/AuthProvider";
+import { getSupabaseClient } from "@dignified/shared/supabase";
+import { resolveNotificationDestination } from "../src/notifications/navigation";
 
 Notifications.setNotificationHandler({
   handleNotification: async () => ({
@@ -19,8 +21,18 @@ const RouterStack = Stack as unknown as React.ComponentType<any>;
 function NotificationNavigation() {
   const router = useRouter();
   useEffect(() => {
-    const subscription = Notifications.addNotificationResponseReceivedListener(() => {
-      router.push("/notifications");
+    const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
+      const data = response.notification.request.content.data ?? {};
+      const notificationId = typeof data.notification_id === "string" ? data.notification_id : null;
+      const destination = resolveNotificationDestination(data.action_path, data.notification_type);
+      if (notificationId) {
+        try {
+          void getSupabaseClient().rpc("mark_studio_notification_read", { p_notification_id: notificationId });
+        } catch {
+          // Navigation should still work if the read receipt cannot be updated.
+        }
+      }
+      router.replace({ pathname: "/", params: { destination, notificationEvent: String(Date.now()) } });
     });
     return () => subscription.remove();
   }, [router]);
