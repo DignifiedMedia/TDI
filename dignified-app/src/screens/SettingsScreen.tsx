@@ -32,6 +32,12 @@ const groups: { title: string; rows: Row[] }[] = [
     {name:"Auto-play videos",desc:"Play videos automatically when available"},
     {name:"Download preferences",desc:"Prefer Wi-Fi for automatic downloads"}
   ]},
+  { title: "LEARNING & TDI", rows: [
+    {name:"Course announcements",desc:"Updates from The Dignified Institute"},
+    {name:"Lesson reminders",desc:"Reminders for upcoming lessons and learning activities"},
+    {name:"Enrollment and progress updates",desc:"Changes to your enrolments and learning progress"},
+    {name:"Certificates and completion",desc:"When course completion or certificates are available"}
+  ]},
   { title: "NOTIFICATIONS", rows: [
     {name:"New messages",desc:"Messages and conversation requests"},
     {name:"Push notifications",desc:"Receive alerts on this device when the app is closed"},
@@ -83,6 +89,7 @@ const defaults: Preferences = {
   "Appearance and theme":"light", "Reduce motion":false, "Larger text":false, "High contrast":false, "Content preferences":true,
   "Auto-play videos":false, "Download preferences":"wifi",
   "New messages":true,"Push notifications":false,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
+  "Course announcements":true,"Lesson reminders":true,"Enrollment and progress updates":true,"Certificates and completion":true,
   "Booking updates":true,"Gallery uploads":true,"Storage renewal reminders":true,"Occasion reminders":false,"Payment updates":true,
   "Promotions and announcements":false,"New posts and media":true,"Account and security alerts":true,
   "Important service updates":true,"Quiet hours enabled":false,"Profile visibility":"private",
