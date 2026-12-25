@@ -85,3 +85,12 @@ The Dignified Media mobile app now has a dedicated \`/notifications\` screen. Th
 The inbox reads only the signed-in user's rows and marks them read through the existing authenticated \`mark_studio_notification_read\` RPC. The source-only migration \`supabase/migrations/20261225190000_studio_customer_notification_inbox.sql\` adds a row-owner update policy and grants update permission only on \`read_at\`, without exposing push-delivery fields to the mobile client.
 
 This migration is not deployed to the live database. Validate it together with the previously added staff-notification migration before any production rollout.
+
+
+## Scheduled feed publishing in the customer app
+
+The source-only migration `supabase/migrations/20261225191000_dignified_scheduled_feed_customer_delivery.sql` enables `pg_cron` and schedules a database job to run every minute. It publishes due Dignified Media admin posts, archives expired posts before they can be briefly exposed, and excludes client-originated submissions from the scheduler. The database status transition invokes the existing public-announcement trigger, which creates `studio_news` inbox/push notifications only for customers who explicitly enabled marketing messages.
+
+The Dignified Media customer home feed explicitly requests only `brand=studio`, `status=published` and `visibility=public` posts. Its cache version was advanced so old cached records cannot bypass the public-visibility filter, and the feed refreshes approximately once a minute while the screen remains mounted. Customer-side RLS policies remain the server-side access boundary.
+
+The live project currently has no `pg_cron` extension or `cron.job` schedule. This migration is not applied to production, and the earlier staff/customer notification migrations are also still source-controlled only. Scheduled publishing and announcement notifications will become active only after those migrations are validated in a non-production database and then deliberately deployed. No paid Supabase branch is created.

@@ -168,3 +168,24 @@ test("notification settings and push-tap navigation open the customer inbox rout
   assert.match(rootLayout, /router\.push\("\/notifications"\)/);
   assert.match(notificationRoute, /Sign in to view notifications/);
 });
+
+
+const scheduledFeedMigration = readFileSync("supabase/migrations/20261225191000_dignified_scheduled_feed_customer_delivery.sql", "utf8");
+const customerHomeFeed = readFileSync("dignified-app/src/screens/HomeFeedScreen.tsx", "utf8");
+
+test("scheduled studio posts publish automatically and expired posts never briefly go public", () => {
+  assert.match(scheduledFeedMigration, /create extension if not exists pg_cron/);
+  assert.match(scheduledFeedMigration, /cron\\.schedule\\([\\s\\S]*'\\* \\* \\* \\* \\*'/);
+  assert.match(scheduledFeedMigration, /source = 'admin'/);
+  assert.match(scheduledFeedMigration, /status = 'scheduled'[\\s\\S]*scheduled_at is not null[\\s\\S]*scheduled_at <= v_now/);
+  assert.match(scheduledFeedMigration, /status in \\('published', 'scheduled'\\)[\\s\\S]*publish_until <= v_now/);
+  assert.match(scheduledFeedMigration, /revoke all on function public\\.publish_due_studio_feed_posts\\(\\)[\\s\\S]*from public, anon, authenticated/);
+  assert.ok(scheduledFeedMigration.indexOf("status in ('published', 'scheduled')") < scheduledFeedMigration.indexOf("status = 'scheduled'"));
+});
+
+test("customer feed only caches public published posts and refreshes while open", () => {
+  assert.match(customerHomeFeed, /\\.eq\\("status", "published"\\)\\.eq\\("visibility", "public"\\)/);
+  assert.match(customerHomeFeed, /dignified-media-public-feed-v2/);
+  assert.match(customerHomeFeed, /post\\.status === "published" && post\\.visibility === "public"/);
+  assert.match(customerHomeFeed, /setInterval\\(\\(\\) => \\{ void load\\(\\); \\}, 60_000\\)/);
+});
