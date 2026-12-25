@@ -24,15 +24,26 @@ function NotificationNavigation() {
     const subscription = Notifications.addNotificationResponseReceivedListener((response) => {
       const data = response.notification.request.content.data ?? {};
       const notificationId = typeof data.notification_id === "string" ? data.notification_id : null;
-      const destination = resolveNotificationDestination(data.action_path, data.notification_type);
-      if (notificationId) {
-        try {
-          void getSupabaseClient().rpc("mark_studio_notification_read", { p_notification_id: notificationId });
-        } catch {
-          // Navigation should still work if the read receipt cannot be updated.
+      const fallbackDestination = resolveNotificationDestination(data.action_path, data.notification_type);
+      void (async () => {
+        let destination = fallbackDestination;
+        if (notificationId) {
+          try {
+            const client = getSupabaseClient();
+            // Older push payloads may not carry notification_type. Read the owner's
+            // inbox row so legacy /studio links still land in the right section.
+            const { data: item } = await client.from("studio_notifications")
+              .select("notification_type,action_path")
+              .eq("id", notificationId)
+              .maybeSingle();
+            if (item) destination = resolveNotificationDestination(item.action_path, item.notification_type);
+            await client.rpc("mark_studio_notification_read", { p_notification_id: notificationId });
+          } catch {
+            // Navigation should still work from the safe push-payload fallback.
+          }
         }
-      }
-      router.replace({ pathname: "/", params: { destination, notificationEvent: String(Date.now()) } });
+        router.replace({ pathname: "/", params: { destination, notificationEvent: String(Date.now()) } });
+      })();
     });
     return () => subscription.remove();
   }, [router]);
