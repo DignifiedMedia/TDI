@@ -24,7 +24,8 @@ export function resolveNotificationDestination(
   const rawPath = typeof actionPath === "string"
     ? actionPath.trim().toLowerCase().split(/[?#]/, 1)[0]
     : "";
-  const path = rawPath && rawPath !== "/" ? rawPath.replace(/\\/+$/, "") : rawPath || "/";
+  let path = rawPath || "/";
+  while (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
   const type = typeof notificationType === "string" ? notificationType.trim().toLowerCase() : "";
 
   // Exact, internal paths only. Unknown URLs and paths are never opened directly.
