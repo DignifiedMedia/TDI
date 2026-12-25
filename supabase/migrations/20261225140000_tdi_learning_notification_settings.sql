@@ -47,8 +47,8 @@ begin
       recipient,
       'course_announcement',
       'A course is now available',
-      left('New learning content is available in ' || new.title || '. Open The Dignified Institute in Dignified Media to continue learning.', 500),
-      '/learning',
+      left('New learning content is available in ' || new.title || '. Open Dignified Media to continue learning.', 500),
+      '/',
       format('institute-course:%s:published:%s', new.id, coalesce(new.updated_at, new.created_at))
     )
     on conflict (dedupe_key) do nothing;
@@ -65,6 +65,60 @@ create trigger institute_course_published_notification
 after insert or update on public.courses
 for each row
 execute function public.notify_institute_course_published();
+
+
+create or replace function public.notify_institute_lesson_added()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  course_title text;
+  recipient uuid;
+begin
+  select c.title into course_title
+  from public.course_modules m
+  join public.courses c on c.id = m.course_id
+  where m.id = new.module_id
+    and c.status = 'published';
+
+  if course_title is null then
+    return new;
+  end if;
+
+  for recipient in
+    select distinct e.student_id
+    from public.enrollments e
+    join public.course_modules m on m.course_id = e.course_id
+    where m.id = new.module_id
+      and e.status = 'active'
+  loop
+    insert into public.studio_notifications(
+      user_id, notification_type, title, body, action_path, dedupe_key
+    )
+    values(
+      recipient,
+      'lesson_reminder',
+      'A new lesson is available',
+      left('A new lesson, ' || new.title || ', has been added to ' || course_title || '. Continue your learning in Dignified Media.', 500),
+      '/',
+      format('institute-lesson:%s:user:%s', new.id, recipient)
+    )
+    on conflict (dedupe_key) do nothing;
+  end loop;
+
+  return new;
+end;
+$;
+
+revoke all on function public.notify_institute_lesson_added() from public, anon, authenticated;
+
+drop trigger if exists institute_lesson_added_notification on public.lessons;
+create trigger institute_lesson_added_notification
+after insert on public.lessons
+for each row
+execute function public.notify_institute_lesson_added();
 
 create or replace function public.notify_institute_enrollment_status()
 returns trigger
@@ -111,7 +165,7 @@ begin
     event_type,
     notification_title,
     left(notification_body, 500),
-    '/learning',
+    '/',
     format('institute-enrollment:%s:%s', new.id, status_key)
   )
   on conflict (dedupe_key) do nothing;
@@ -169,7 +223,7 @@ begin
     'enrollment_update',
     'Lesson completed',
     left('You completed ' || coalesce(lesson_title, 'a lesson') || ' in ' || course_title || '. Your learning progress has been saved.', 500),
-    '/learning',
+    '/',
     format('institute-lesson-progress:%s:completed', new.id)
   )
   on conflict (dedupe_key) do nothing;
