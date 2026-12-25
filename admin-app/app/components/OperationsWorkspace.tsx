@@ -695,6 +695,7 @@ export function OperationsWorkspace({ view = "all" }: { view?: "all" | "chats" |
       <a href="/" style={{ color: "#D7B66D", letterSpacing: 3, fontWeight: 900, textDecoration: "none" }}>DIGNIFIED MEDIA</a>
       <p style={{ color: "#B8C0CE", fontSize: 11, letterSpacing: 1.5 }}>STAFF WORKSPACE</p>
       <a href="/" style={view === "all" ? navActive : nav}>Owner dashboard</a>
+      <a href="/notifications" style={nav}>Notifications</a>
       {["owner","manager","support_agent"].includes(staffRole) ? <a href="/chats" style={view === "chats" ? navActive : nav}>Customer chats</a> : null}
       {["owner","manager","photographer","editor","support_agent"].includes(staffRole) ? <a href="/orders" style={view === "orders" ? navActive : nav}>Orders & bookings</a> : null}
       {["owner","manager","moderator"].includes(staffRole) ? <a href="/feed" style={nav}>Feed & publishing</a> : null}

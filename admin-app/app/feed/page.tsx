@@ -161,6 +161,7 @@ export default function FeedAdminPage() {
   if (!authorised) return <main style={pageStyle}><h1>Publishing access required</h1><p>{message || "Checking studio permissions…"}</p><button onClick={logout} style={buttonStyle}>Sign out</button></main>;
 
   return <main style={pageStyle}>
+    <a href="/notifications" style={{ display: "inline-block", marginBottom: 12, color: "#80612A", fontWeight: 800, fontSize: 13, textDecoration: "none" }}>Staff notifications →</a>
     <header style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}><div><small style={{ color: "#A47A2D", letterSpacing: 2, fontWeight: 800 }}>DIGNIFIED MEDIA STUDIOS</small><h1 style={{ margin: "8px 0", font: "40px Georgia,serif", color: "#101D35" }}>Feed publishing</h1><p style={{ color: "#747B89", marginTop: 0 }}>Curate studio photography and review client contributions.</p></div><button onClick={logout} style={buttonStyle}>Sign out</button></header>
     {message && <p role="status" style={{ ...card, color: "#765E2E" }}>{message}</p>}
     <section style={{ display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(145px,1fr))",gap:12,marginBottom:16 }}>

@@ -105,6 +105,13 @@ export default function Home() {
     };
 
     const allManagement = selectedRole === "owner" || selectedRole === "manager";
+    await addMetric(
+      "Unread alerts",
+      "/notifications",
+      "New bookings, messages, verified payments and announcements",
+      async () => await supabase.from("studio_staff_notifications").select("id", { count: "exact", head: true })
+        .is("read_at", null).then(result => result)
+    );
     if (allManagement || selectedRole === "support_agent" || selectedRole === "photographer") {
       await addMetric(
         "Upcoming bookings",
@@ -188,6 +195,7 @@ export default function Home() {
         <a href="/" style={styles.brand}>DIGNIFIED MEDIA</a>
         <p style={{ color: "#B8C0CE", fontSize: 10, letterSpacing: 2, margin: "0 0 25px" }}>STAFF WORKSPACE</p>
         <a href="/" style={styles.active}>Dashboard</a>
+        <a href="/notifications" style={styles.link}>Notifications</a>
         {role && ["owner", "manager", "support_agent"].includes(role) ? <a href="/chats" style={styles.link}>Customer chats</a> : null}
         {role && ["owner", "manager", "photographer", "editor", "support_agent"].includes(role) ? <a href="/orders" style={styles.link}>Orders & bookings</a> : null}
         {role && ["owner", "manager", "moderator"].includes(role) ? <a href="/feed" style={styles.link}>Feed & publishing</a> : null}
@@ -230,6 +238,7 @@ export default function Home() {
           <p style={{ color: "#92743C", fontSize: 10, fontWeight: 900, letterSpacing: 2, marginTop: 0 }}>QUICK ACCESS</p>
           <h2 style={{ margin: "4px 0 14px", color: "#101D35", font: "25px Georgia,serif" }}>Studio workspaces</h2>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 10 }}>
+            <a href="/notifications" style={styles.button}>Notifications</a>
             {role && ["owner", "manager", "support_agent"].includes(role) ? <a href="/chats" style={styles.button}>Customer chats</a> : null}
             {role && ["owner", "manager", "photographer", "editor", "support_agent"].includes(role) ? <a href="/orders" style={styles.button}>Orders & bookings</a> : null}
             {role && ["owner", "manager", "moderator"].includes(role) ? <a href="/feed" style={styles.button}>Feed moderation</a> : null}

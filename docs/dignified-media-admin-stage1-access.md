@@ -65,3 +65,14 @@ The Stage 1 admin is split into dedicated workspaces while reusing the existing 
 - `/settings` — studio settings navigation and configuration roadmap.
 
 The legacy `/operations` route remains available as a compatibility view. The new dashboard, Chats and Orders routes are the primary staff navigation.
+
+
+## Staff notifications and announcement delivery
+
+The staff notification centre is available at \`/notifications\` for all active studio staff roles. It shows the 100 most recent booking, payment, customer-message and announcement alerts, supports category and unread filters, and lets each staff member mark individual or all alerts as read. The dashboard includes an unread-alert count. The inbox refreshes periodically and supports manual refresh.
+
+The source-only migration \`supabase/migrations/20261225185000_studio_staff_notifications.sql\` adds a separate staff notification table. Staff can read only rows addressed to their own authenticated user ID and can update only the \`read_at\` column. Event triggers create alerts for owner/manager/support staff on new bookings and incoming customer messages, owner/manager/finance staff on verified payments, and owner/manager/moderator staff when a public announcement is published. An assigned studio photographer or support agent is also included for the matching booking/message event.
+
+Publishing a public Dignified Media post with type \`announcement\` also creates a customer \`studio_news\` inbox/push item only for profiles whose \`studio_notification_preferences.marketing_messages\` preference is explicitly true. Customers who have not opted into marketing notifications are not added to the announcement audience. Existing customer notification RLS and the push-delivery queue are reused; staff alerts remain separate.
+
+This migration has not been applied to the live Supabase project. Do not deploy it until it has been validated on a non-production database. No paid Supabase branch is to be created.

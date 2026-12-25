@@ -97,3 +97,43 @@ test("the admin has distinct chats, orders and owner dashboard routes", () => {
   assert.match(dashboard, /Upcoming bookings/);
   assert.match(dashboard, /Human handoffs/);
 });
+
+
+const notificationsMigration = readFileSync("supabase/migrations/20261225185000_studio_staff_notifications.sql", "utf8");
+const notificationsPage = readFileSync("admin-app/app/notifications/page.tsx", "utf8");
+
+test("staff notifications are isolated by user and read-state-only updates", () => {
+  assert.match(notificationsMigration, /create table if not exists public\.studio_staff_notifications/);
+  assert.match(notificationsMigration, /user_id=\(select auth\.uid\(\)\)/);
+  assert.match(notificationsMigration, /grant update \(read_at\)/);
+  assert.match(notificationsMigration, /on conflict \(user_id,dedupe_key\) do nothing/);
+  assert.match(notificationsPage, /StaffAuthGate brand="studio" allowedRoles=\{allowedRoles\}/);
+  assert.match(notificationsPage, /Mark all read/);
+  assert.match(notificationsPage, /studio_staff_notifications/);
+});
+
+test("booking, payment, incoming customer-message and announcement triggers create role-scoped alerts", () => {
+  assert.match(notificationsMigration, /create trigger studio_staff_new_booking_notification/);
+  assert.match(notificationsMigration, /create trigger studio_staff_payment_success_notification/);
+  assert.match(notificationsMigration, /create trigger studio_staff_customer_message_notification/);
+  assert.match(notificationsMigration, /create trigger studio_announcement_subscriber_notification/);
+  assert.match(notificationsMigration, /array\['owner','manager','finance'\]/);
+  assert.match(notificationsMigration, /array\['owner','manager','support_agent'\]/);
+  assert.match(notificationsMigration, /array\['owner','manager','moderator'\]/);
+});
+
+test("customer announcement pushes respect explicit marketing opt-in", () => {
+  assert.match(notificationsMigration, /'studio_news'/);
+  assert.match(notificationsMigration, /where p\.marketing_messages=true/);
+  assert.match(notificationsMigration, /new\.post_type <> 'announcement'/);
+  assert.match(notificationsMigration, /new\.visibility <> 'public'/);
+  assert.match(notificationsPage, /id:"announcement",label:"Announcements"/);
+});
+
+test("dashboard and staff navigation expose the notification centre", () => {
+  const dashboard = readFileSync("admin-app/app/page.tsx", "utf8");
+  const workspace = readFileSync("admin-app/app/components/OperationsWorkspace.tsx", "utf8");
+  assert.match(dashboard, /"Unread alerts"/);
+  assert.match(dashboard, /href="\/notifications"/);
+  assert.match(workspace, /href="\/notifications"/);
+});

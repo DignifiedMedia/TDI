@@ -194,6 +194,7 @@ export default function TeamPage() {
           <a href="/" style={{ color: palette.white, textDecoration: "none" }}>Dashboard</a>
           <a href="/chats" style={{ color: palette.white, textDecoration: "none" }}>Chats</a>
           <a href="/orders" style={{ color: palette.white, textDecoration: "none" }}>Orders</a>
+          <a href="/notifications" style={{ color: palette.white, textDecoration: "none" }}>Notifications</a>
           <a href="/finance" style={{ color: palette.white, textDecoration: "none" }}>Finance</a>
           <a href="/settings" style={{ color: palette.gold, textDecoration: "none", fontWeight: 800 }}>Settings</a>
         </nav>

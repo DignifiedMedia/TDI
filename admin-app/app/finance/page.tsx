@@ -97,6 +97,7 @@ export default function FinancePage() {
         <nav style={{ display: "flex", gap: 16, fontSize: 13 }}>
           <a href="/" style={{ color: "#FFFFFF", textDecoration: "none" }}>Dashboard</a>
           <a href="/finance" style={{ color: "#D7B66D", textDecoration: "none", fontWeight: 800 }}>Finance</a>
+          <a href="/notifications" style={{ color: "#FFFFFF", textDecoration: "none" }}>Notifications</a>
         </nav>
       </header>
 
