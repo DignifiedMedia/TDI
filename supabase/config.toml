@@ -26,3 +26,6 @@ verify_jwt = true
 [auth.email]
 enable_signup = true
 enable_confirmations = false
+
+[functions.admin-staff-access]
+verify_jwt = true
