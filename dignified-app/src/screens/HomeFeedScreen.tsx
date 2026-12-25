@@ -9,7 +9,8 @@ import { useAuth } from "../auth/AuthProvider";
 import { BrandLogo } from "../components/BrandLogo";
 
 type FeedPost = {
-  id: string; title: string | null; caption: string | null; post_type: string; allow_comments?: boolean;
+  id: string; title: string | null; caption: string | null; post_type: string; status: string;
+  visibility: "public" | "unlisted"; allow_comments?: boolean;
   is_featured: boolean; published_at: string | null; category?: { name: string; slug: string } | null;
   media?: { storage_path: string; alt_text: string; media_type: string; sort_order: number }[];
 };
@@ -52,16 +53,24 @@ export function HomeFeedScreen({ onBook, onSignIn }: { onBook: () => void; onSig
   const requireSignIn = (message: string) => Alert.alert("Sign in required", message, [{ text: "Not now", style: "cancel" }, { text: "Sign in", onPress: onSignIn }]);
 
   const load = useCallback(async () => {
-    try { const cached = await AsyncStorage.getItem("dignified-media-public-feed-v1"); if (cached) setPosts(JSON.parse(cached) as FeedPost[]); } catch { /* ignore invalid offline cache */ }
+    try {
+      const cached = await AsyncStorage.getItem("dignified-media-public-feed-v2");
+      if (cached) {
+        const cachedPosts = JSON.parse(cached) as FeedPost[];
+        setPosts(Array.isArray(cachedPosts)
+          ? cachedPosts.filter(post => post.status === "published" && post.visibility === "public")
+          : []);
+      }
+    } catch { /* ignore invalid offline cache */ }
     if (!supabase) { setError("Connect the Supabase project to load studio publications."); setLoading(false); return; }
     try {
       setError("");
-      let query = supabase.from("feed_posts").select("id,title,caption,post_type,is_featured,allow_comments,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
-        .eq("brand", "studio").eq("status", "published").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).range(0, 29);
+      let query = supabase.from("feed_posts").select("id,title,caption,post_type,status,visibility,is_featured,allow_comments,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
+        .eq("brand", "studio").eq("status", "published").eq("visibility", "public").order("is_featured", { ascending: false }).order("published_at", { ascending: false }).range(0, 29);
       const { data, error: queryError } = await query;
       if (queryError) throw queryError;
       setPosts((data ?? []) as unknown as FeedPost[]);
-      void AsyncStorage.setItem("dignified-media-public-feed-v1", JSON.stringify(data ?? []));
+      void AsyncStorage.setItem("dignified-media-public-feed-v2", JSON.stringify(data ?? []));
       setHasMore((data ?? []).length === 30);
       const [mine, configuredSections] = await Promise.all([
         user ? supabase.from("feed_submissions").select("id,post_id,reviewed_at,consent_withdrawn_at,change_request_note,moderation_note,post:feed_posts(title,status)").eq("submitted_by",user.id).order("created_at",{ascending:false}).limit(10) : Promise.resolve({data:[],error:null}),
@@ -86,18 +95,26 @@ export function HomeFeedScreen({ onBook, onSignIn }: { onBook: () => void; onSig
     setLoadingMore(true);
     try {
       const { data, error: nextError } = await supabase.from("feed_posts")
-        .select("id,title,caption,post_type,is_featured,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
-        .eq("brand", "studio").eq("status", "published")
+        .select("id,title,caption,post_type,status,visibility,is_featured,published_at,category:feed_categories(name,slug),media:feed_media(storage_path,alt_text,media_type,sort_order)")
+        .eq("brand", "studio").eq("status", "published").eq("visibility", "public")
         .order("is_featured", { ascending: false }).order("published_at", { ascending: false })
         .range(posts.length, posts.length + 29);
       if (nextError) throw nextError;
       const next = (data ?? []) as unknown as FeedPost[];
-      setPosts(current => { const combined=[...current,...next]; void AsyncStorage.setItem("dignified-media-public-feed-v1",JSON.stringify(combined)); return combined; });
+      setPosts(current => { const combined=[...current,...next]; void AsyncStorage.setItem("dignified-media-public-feed-v2",JSON.stringify(combined)); return combined; });
       setHasMore(next.length === 30);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load more publications."); }
     finally { setLoadingMore(false); }
   }, [supabase, loadingMore, hasMore, posts.length]);
   useEffect(() => { void load(); }, [load]);
+  // Scheduled studio publications become public in the database without a customer action.
+  // Refresh the public feed periodically while this screen is mounted so new work appears
+  // for customers who keep the app open.
+  useEffect(() => {
+    if (!supabase) return;
+    const refreshTimer = setInterval(() => { void load(); }, 60_000);
+    return () => clearInterval(refreshTimer);
+  }, [supabase, load]);
   useEffect(() => {
     if (!supabase || !selectedPost?.allow_comments) { setComments([]); return; }
     let active = true;

@@ -41,7 +41,7 @@ Deno.serve(async (req: Request) => {
   if (bookingError) failures.push(bookingError.message);
   for (const b of bookings ?? []) {
     if (preferenceByUser.get(b.client_id)?.booking_reminders === false) continue;
-    await enqueue({ user_id: b.client_id, notification_type: "booking_reminder", title: "Your studio session is tomorrow", body: "Your confirmed Dignified Media session is coming up. Open your booking for the details.", dedupe_key: `booking:${b.id}:24h`, action_path: "/studio" });
+    await enqueue({ user_id: b.client_id, notification_type: "booking_reminder", title: "Your studio session is tomorrow", body: "Your confirmed Dignified Media session is coming up. Open your booking for the details.", dedupe_key: `booking:${b.id}:24h`, action_path: "/booking" });
   }
 
   const { data: subs, error: subError } = await db.from("storage_subscriptions")
@@ -52,18 +52,18 @@ Deno.serve(async (req: Request) => {
     const end = new Date(sub.ends_at);
     const daysLeft = Math.ceil((end.getTime() - now.getTime()) / day);
     if (sub.status === "active" && [7, 3, 1].includes(daysLeft)) {
-      await enqueue({ user_id: sub.user_id, notification_type: "storage_renewal", title: "Your photo storage plan is nearing renewal", body: `Your storage plan ends in ${daysLeft} day(s). Renew it in the app to keep your archive available.`, dedupe_key: `storage:${sub.id}:renew:${isoDate(end)}:${daysLeft}`, action_path: "/studio" });
+      await enqueue({ user_id: sub.user_id, notification_type: "storage_renewal", title: "Your photo storage plan is nearing renewal", body: `Your storage plan ends in ${daysLeft} day(s). Renew it in the app to keep your archive available.`, dedupe_key: `storage:${sub.id}:renew:${isoDate(end)}:${daysLeft}`, action_path: "/profile" });
     }
     if (sub.status === "active" && end.getTime() <= now.getTime()) {
       const graceEnd = new Date(end.getTime() + 7 * day).toISOString();
       const { error } = await db.from("storage_subscriptions").update({ status: "grace_period", grace_ends_at: graceEnd }).eq("id", sub.id).eq("status", "active");
       if (error) failures.push(error.message);
-      await enqueue({ user_id: sub.user_id, notification_type: "storage_grace", title: "Your storage plan is in its grace period", body: "Your plan has ended. Renew within the grace period to maintain uninterrupted archive access. Your stored media is not automatically deleted.", dedupe_key: `storage:${sub.id}:grace`, action_path: "/studio" });
+      await enqueue({ user_id: sub.user_id, notification_type: "storage_grace", title: "Your storage plan is in its grace period", body: "Your plan has ended. Renew within the grace period to maintain uninterrupted archive access. Your stored media is not automatically deleted.", dedupe_key: `storage:${sub.id}:grace`, action_path: "/profile" });
     }
     if (sub.status === "grace_period" && sub.grace_ends_at && new Date(sub.grace_ends_at).getTime() <= now.getTime()) {
       const { error } = await db.from("storage_subscriptions").update({ status: "expired" }).eq("id", sub.id).eq("status", "grace_period");
       if (error) failures.push(error.message);
-      await enqueue({ user_id: sub.user_id, notification_type: "storage_grace", title: "Your storage subscription has expired", body: "Your subscription is now expired. Contact the studio to restore a plan. Your stored media has not been deleted.", dedupe_key: `storage:${sub.id}:expired`, action_path: "/studio" });
+      await enqueue({ user_id: sub.user_id, notification_type: "storage_grace", title: "Your storage subscription has expired", body: "Your subscription is now expired. Contact the studio to restore a plan. Your stored media has not been deleted.", dedupe_key: `storage:${sub.id}:expired`, action_path: "/profile" });
     }
   }
 
@@ -80,7 +80,7 @@ Deno.serve(async (req: Request) => {
     }
     const reminderDate = new Date(next.getTime() - Number(item.reminder_days_before) * day);
     if (isoDate(reminderDate) !== today) continue;
-    await enqueue({ user_id: item.user_id, notification_type: "occasion_reminder", title: `${item.title} is coming up`, body: "A special occasion is approaching. It could be the perfect time to plan a portrait or celebration session with Dignified Media.", dedupe_key: `occasion:${item.id}:${isoDate(next)}`, action_path: "/studio" });
+    await enqueue({ user_id: item.user_id, notification_type: "occasion_reminder", title: `${item.title} is coming up`, body: "A special occasion is approaching. It could be the perfect time to plan a portrait or celebration session with Dignified Media.", dedupe_key: `occasion:${item.id}:${isoDate(next)}`, action_path: "/profile" });
   }
 
   // Deliver due inbox items to opted-in Expo devices. Queue claiming is atomic,
@@ -159,7 +159,7 @@ Deno.serve(async (req: Request) => {
           sound: "default",
           priority: "high",
           channelId: "default",
-          data: { notification_id: notification.notification_id, action_path: notification.action_path ?? "/" }
+          data: { notification_id: notification.notification_id, notification_type: notification.notification_type, action_path: notification.action_path ?? "/" }
         }));
         try {
           const headers: Record<string, string> = { Accept: "application/json", "Content-Type": "application/json" };

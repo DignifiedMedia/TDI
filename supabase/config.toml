@@ -26,3 +26,10 @@ verify_jwt = true
 [auth.email]
 enable_signup = true
 enable_confirmations = false
+
+[functions.admin-staff-access]
+verify_jwt = true
+
+# The scheduled-feed worker authenticates its caller with FEED_CRON_SECRET.
+[functions.process-feed-schedule]
+verify_jwt = false
