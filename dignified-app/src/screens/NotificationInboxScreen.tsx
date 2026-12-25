@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { getSupabaseClient } from "@dignified/shared/supabase";
 import { useAuth } from "../auth/AuthProvider";
+import { notificationDestinationLabel, resolveNotificationDestination, type NotificationDestination } from "../notifications/navigation";
 
 type NotificationItem = {
   id: string;
@@ -14,7 +15,7 @@ type NotificationItem = {
   created_at: string;
 };
 
-type Props = { onBack: () => void };
+type Props = { onBack: () => void; onOpenDestination: (destination: NotificationDestination) => void };
 
 const C = { navy: "#22283E", gold: "#F5C65C", white: "#FFFFFF", muted: "#747B89", border: "#E2E5EA", canvas: "#F7F8FA" };
 const filters = [
@@ -57,7 +58,7 @@ function notificationLabel(type: string): string {
   return labels[type] ?? "Studio update";
 }
 
-export function NotificationInboxScreen({ onBack }: Props) {
+export function NotificationInboxScreen({ onBack, onOpenDestination }: Props) {
   const { user } = useAuth();
   const supabase = useMemo(() => { try { return getSupabaseClient(); } catch { return null; } }, []);
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -118,6 +119,11 @@ export function NotificationInboxScreen({ onBack }: Props) {
       : entry));
   };
 
+  const openNotification = (item: NotificationItem) => {
+    if (!item.read_at) void markRead(item);
+    onOpenDestination(resolveNotificationDestination(item.action_path, item.notification_type));
+  };
+
   const markAllRead = async () => {
     const unread = items.filter(item => !item.read_at);
     if (!supabase || unread.length === 0) return;
@@ -168,18 +174,24 @@ export function NotificationInboxScreen({ onBack }: Props) {
       {error ? <View style={s.error}><Text style={s.errorText}>{error}</Text><Pressable onPress={() => void load()}><Text style={s.retry}>TRY AGAIN</Text></Pressable></View> : null}
       {loading && items.length === 0 ? <View style={s.empty}><ActivityIndicator color={C.gold} size="large" /><Text style={s.emptyText}>Loading your notifications…</Text></View>
         : visibleItems.length === 0 ? <View style={s.empty}><Text style={s.emptyIcon}>✦</Text><Text style={s.emptyTitle}>You’re all caught up</Text><Text style={s.emptyText}>New booking updates, gallery deliveries and studio announcements will appear here.</Text></View>
-        : visibleItems.map(item => <View key={item.id} style={[s.card, !item.read_at && s.unreadCard]}>
-          <View style={s.cardTop}>
-            <Text style={s.type}>{notificationLabel(item.notification_type).toUpperCase()}</Text>
-            <Text style={s.date}>{new Date(item.created_at).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}</Text>
-          </View>
-          <View style={s.titleRow}>
-            <Text style={s.cardTitle}>{item.title}</Text>
-            {!item.read_at ? <View style={s.unreadDot} /> : null}
-          </View>
-          <Text style={s.body}>{item.body}</Text>
-          {!item.read_at ? <Pressable onPress={() => void markRead(item)} style={s.markRead}><Text style={s.markReadText}>Mark as read</Text></Pressable> : <Text style={s.readLabel}>READ</Text>}
-        </View>)}
+        : visibleItems.map(item => {
+          const destination = resolveNotificationDestination(item.action_path, item.notification_type);
+          return <View key={item.id} style={[s.card, !item.read_at && s.unreadCard]}>
+            <Pressable onPress={() => openNotification(item)} accessibilityRole="button" accessibilityLabel={notificationDestinationLabel(destination) + ": " + item.title}>
+              <View style={s.cardTop}>
+                <Text style={s.type}>{notificationLabel(item.notification_type).toUpperCase()}</Text>
+                <Text style={s.date}>{new Date(item.created_at).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" })}</Text>
+              </View>
+              <View style={s.titleRow}>
+                <Text style={s.cardTitle}>{item.title}</Text>
+                {!item.read_at ? <View style={s.unreadDot} /> : null}
+              </View>
+              <Text style={s.body}>{item.body}</Text>
+              <Text style={s.openAction}>{notificationDestinationLabel(destination)}  →</Text>
+            </Pressable>
+            {!item.read_at ? <Pressable onPress={() => void markRead(item)} style={s.markRead}><Text style={s.markReadText}>Mark as read</Text></Pressable> : <Text style={s.readLabel}>READ</Text>}
+          </View>;
+        })}
       <Text style={s.footer}>DIGNIFIED MEDIA STUDIOS · YOUR MOMENTS, BEAUTIFULLY KEPT</Text>
     </ScrollView>
   </View>;
@@ -223,6 +235,7 @@ const s = StyleSheet.create({
   body: { color: C.muted, fontSize: 12, lineHeight: 19, marginTop: 7 },
   markRead: { alignSelf: "flex-start", marginTop: 12 },
   markReadText: { color: C.navy, fontSize: 11, fontWeight: "900" },
+  openAction: { color: C.navy, fontSize: 10, fontWeight: "900", marginTop: 12, letterSpacing: 0.3 },
   readLabel: { color: "#9AA1AB", fontSize: 9, fontWeight: "900", marginTop: 12 },
   footer: { color: C.muted, fontSize: 9, letterSpacing: 1.2, textAlign: "center", marginTop: 25 }
 });
