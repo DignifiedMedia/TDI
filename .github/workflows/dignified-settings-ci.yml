@@ -7,6 +7,8 @@ on:
       - "dignified-app/**"
       - "admin-app/**"
       - "shared/**"
+      - "supabase/functions/admin-staff-access/**"
+      - "supabase/migrations/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/dignified-settings-ci.yml"
@@ -16,6 +18,8 @@ on:
       - "dignified-app/**"
       - "admin-app/**"
       - "shared/**"
+      - "supabase/functions/admin-staff-access/**"
+      - "supabase/migrations/**"
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - ".github/workflows/dignified-settings-ci.yml"
@@ -43,6 +47,12 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
         run: pnpm --dir admin-app build
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Check staff access Edge Function
+        run: deno check supabase/functions/admin-staff-access/index.ts
       - name: Validate Dignified Media Expo config
         working-directory: dignified-app
         env:
