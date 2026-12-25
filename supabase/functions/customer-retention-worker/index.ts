@@ -92,7 +92,7 @@ Deno.serve(async (req: Request) => {
     const userIds = [...new Set(claimed.map((item: any) => item.user_id))];
     const [deviceResult, preferenceResult] = await Promise.all([
       db.from("studio_push_devices").select("id,user_id,expo_push_token").eq("enabled", true).in("user_id", userIds),
-      db.from("studio_notification_preferences").select("user_id,push_enabled,message_updates,payment_updates,booking_reminders,gallery_updates,storage_renewal_reminders,occasion_reminders,marketing_messages").in("user_id", userIds)
+      db.from("studio_notification_preferences").select("user_id,push_enabled,message_updates,payment_updates,booking_reminders,gallery_updates,storage_renewal_reminders,occasion_reminders,marketing_messages,course_announcements,lesson_reminders,enrollment_progress_updates,course_completion_updates").in("user_id", userIds)
     ]);
     if (deviceResult.error) failures.push(deviceResult.error.message);
     if (preferenceResult.error) failures.push(preferenceResult.error.message);
@@ -119,6 +119,10 @@ Deno.serve(async (req: Request) => {
           case "storage_grace": return preference.storage_renewal_reminders !== false;
           case "occasion_reminder": return preference.occasion_reminders === true;
           case "studio_news": return preference.marketing_messages === true;
+          case "course_announcement": return preference.course_announcements !== false;
+          case "lesson_reminder": return preference.lesson_reminders !== false;
+          case "enrollment_update": return preference.enrollment_progress_updates !== false;
+          case "course_completion": return preference.course_completion_updates !== false;
           default: return false;
         }
       };
