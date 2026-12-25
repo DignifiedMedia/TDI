@@ -202,3 +202,97 @@ create policy studio_print_orders_staff_update on public.studio_print_orders
 for update to authenticated
 using (public.is_studio_finance_staff())
 with check (public.is_studio_finance_staff());
+
+drop policy if exists studio_print_order_items_staff_read on public.studio_print_order_items;
+create policy studio_print_order_items_staff_read on public.studio_print_order_items
+for select to authenticated
+using (public.is_studio_finance_staff());
+
+-- All role grants and removals are atomic with their audit entry. Only the current
+-- studio owner may call this RPC; the Edge Function is responsible only for Auth invites.
+create or replace function public.manage_studio_staff_membership(
+  p_action text,
+  p_target_user_id uuid,
+  p_target_email text,
+  p_role text default null
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+  v_actor uuid := auth.uid();
+  v_target_is_owner boolean;
+  v_previous_roles text[];
+  v_can_view_photos boolean := false;
+begin
+  if v_actor is null then
+    raise exception 'AUTH_REQUIRED' using errcode = '42501';
+  end if;
+
+  if not exists (
+    select 1 from public.staff_memberships sm
+    where sm.user_id = v_actor and sm.brand = 'studio' and sm.role::text = 'owner'
+  ) then
+    raise exception 'STUDIO_OWNER_REQUIRED' using errcode = '42501';
+  end if;
+
+  if p_action not in ('invite','change_role','deactivate') then
+    raise exception 'INVALID_STAFF_ACTION' using errcode = '22023';
+  end if;
+  if p_target_user_id is null or nullif(trim(coalesce(p_target_email,'')), '') is null then
+    raise exception 'STAFF_TARGET_REQUIRED' using errcode = '22023';
+  end if;
+
+  select exists (
+    select 1 from public.staff_memberships sm
+    where sm.user_id = p_target_user_id and sm.brand = 'studio' and sm.role::text = 'owner'
+  ) into v_target_is_owner;
+
+  if v_target_is_owner then
+    raise exception 'OWNER_MEMBERSHIP_PROTECTED' using errcode = '42501';
+  end if;
+
+  select coalesce(array_agg(sm.role::text order by sm.role::text), '{}'::text[])
+  into v_previous_roles
+  from public.staff_memberships sm
+  where sm.user_id = p_target_user_id and sm.brand = 'studio';
+
+  if p_action = 'deactivate' then
+    delete from public.staff_memberships sm
+    where sm.user_id = p_target_user_id and sm.brand = 'studio' and sm.role::text <> 'owner';
+
+    if not found then
+      raise exception 'STUDIO_STAFF_NOT_FOUND' using errcode = 'P0002';
+    end if;
+
+    insert into public.staff_access_audit(actor_user_id,target_user_id,target_email,action,role,details)
+    values(v_actor,p_target_user_id,lower(trim(p_target_email)),'deactivated',null,
+      jsonb_build_object('previous_roles',to_jsonb(v_previous_roles)));
+
+    return jsonb_build_object('ok',true,'action','deactivated');
+  end if;
+
+  if p_role not in ('manager','photographer','editor','support_agent','moderator','finance') then
+    raise exception 'INVALID_STUDIO_STAFF_ROLE' using errcode = '22023';
+  end if;
+
+  delete from public.staff_memberships sm
+  where sm.user_id = p_target_user_id and sm.brand = 'studio' and sm.role::text <> 'owner';
+
+  v_can_view_photos := p_role in ('photographer','editor');
+  insert into public.staff_memberships(user_id,brand,role,can_view_studio_photos)
+  values(p_target_user_id,'studio',p_role::public.staff_role,v_can_view_photos);
+
+  insert into public.staff_access_audit(actor_user_id,target_user_id,target_email,action,role,details)
+  values(v_actor,p_target_user_id,lower(trim(p_target_email)),
+    case when p_action = 'invite' then 'invited' else 'role_changed' end,
+    p_role,jsonb_build_object('previous_roles',to_jsonb(v_previous_roles)));
+
+  return jsonb_build_object('ok',true,'action',p_action,'role',p_role);
+end;
+$function$;
+
+revoke all on function public.manage_studio_staff_membership(text,uuid,text,text) from public, anon;
+grant execute on function public.manage_studio_staff_membership(text,uuid,text,text) to authenticated;
