@@ -239,7 +239,7 @@ export default function TeamPage() {
 
         <section style={{ ...cardStyle, marginTop: 18 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-            <div><h2 style={{ margin: 0, color: palette.navy, font: "25px Georgia,serif" }}>Current team</h2><p style={{ color: palette.muted, fontSize: 12, marginBottom: 0 }}>Studio permissions are separated from TDI access.</p></div>
+            <div><h2 style={{ margin: 0, color: palette.navy, font: "25px Georgia,serif" }}>Current team</h2><p style={{ color: palette.muted, fontSize: 12, marginBottom: 0 }}>Studio permissions are separate from customer account access.</p></div>
             <button type="button" onClick={() => void load()} disabled={loading || busy} style={{ ...buttonStyle, background: "#EEF0F3", color: palette.navy }}>Refresh</button>
           </div>
 
@@ -254,7 +254,7 @@ export default function TeamPage() {
                   {members.map(member => <tr key={member.id} style={{ borderBottom: `1px solid ${palette.line}` }}>
                     <td style={{ padding: "13px 9px" }}><strong style={{ display: "block", color: palette.navy }}>{member.display_name}</strong><small style={{ color: palette.muted }}>{member.email}</small></td>
                     <td style={{ padding: "13px 9px" }}>
-                      <select aria-label={`Role for ${member.email}`} value={member.role} disabled={busy} onChange={event => void changeRole(member, event.target.value as StaffRole)} style={{ ...inputStyle, minWidth: 150, padding: 8 }}>
+                      <select aria-label={`Role for ${member.email}`} value={member.role} disabled={busy || member.role === "owner"} onChange={event => void changeRole(member, event.target.value as StaffRole)} style={{ ...inputStyle, minWidth: 150, padding: 8 }}>
                         <option value="owner">Owner (protected)</option>
                         {roleOptions.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
                       </select>
