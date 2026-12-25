@@ -223,7 +223,7 @@ export default function OperationsPage() {
   };
 
   const updateBooking = async (id: string, status: string) => {
-    if (!supabase) return;
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
     setBusy(true);
     const { error } = await supabase.from("bookings").update({ status }).eq("id", id).eq("brand", "studio");
     setBusy(false);
@@ -419,7 +419,7 @@ export default function OperationsPage() {
     if (error) setNotice(error.message); else await load();
   };
   const updatePrintFulfilment = async (order: PrintOrder) => {
-    if (!supabase || !["owner","manager","support_agent"].includes(staffRole)) return;
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
     const carrier = window.prompt("Courier or collection provider", order.shipping_carrier || "");
     if (carrier === null) return;
     const tracking = window.prompt("Tracking reference", order.tracking_reference || "");
@@ -519,7 +519,7 @@ export default function OperationsPage() {
   };
 
   const updatePrintStatus = async (id: string, status: string) => {
-    if (!supabase) return;
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
     setBusy(true);
     const { error } = await supabase.from("studio_print_orders").update({ status, fulfilled_at: status === "delivered" ? new Date().toISOString() : null, updated_by: user?.id, updated_at: new Date().toISOString() }).eq("id", id);
     setBusy(false);
@@ -746,7 +746,7 @@ export default function OperationsPage() {
             <option value="">Unassigned</option>{photographers.map(person => <option key={person.user_id} value={person.user_id}>{person.user_id} · {person.role}</option>)}
           </select>
         </div>
-        <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
+        <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy || !["owner","manager"].includes(staffRole)}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
       </article>) : <p>No studio booking requests found.</p>}</section>
       <section id="event-galleries" style={card}>
         <h2>QR event galleries & guest uploads</h2>
@@ -944,9 +944,9 @@ export default function OperationsPage() {
             {item.tracking_url ? <p><a href={item.tracking_url} target="_blank" rel="noreferrer">Open courier tracking</a></p> : null}
             {item.estimated_delivery_at ? <p style={muted}>Estimated delivery: {new Date(item.estimated_delivery_at).toLocaleDateString("en-NG")}</p> : null}
             {item.fulfillment_note ? <p style={muted}>{item.fulfillment_note}</p> : null}
-            <button style={button} onClick={() => void updatePrintFulfilment(item)} disabled={busy}>Update courier & fulfilment</button>
+            <button style={button} onClick={() => void updatePrintFulfilment(item)} disabled={busy || !["owner","manager"].includes(staffRole)}>Update courier & fulfilment</button>
           </div>
-          <select style={field} value={item.status} onChange={event => void updatePrintStatus(item.id,event.target.value)} disabled={busy}>
+          <select style={field} value={item.status} onChange={event => void updatePrintStatus(item.id,event.target.value)} disabled={busy || !["owner","manager"].includes(staffRole)}>
             {printStatuses.map(status => <option key={status} value={status} disabled={["in_production","ready_for_collection","dispatched","delivered"].includes(status) && item.payment_status !== "paid"}>{status.replace(/_/g," ")}</option>)}
           </select>
         </article>) : <p>No print orders yet.</p>}
