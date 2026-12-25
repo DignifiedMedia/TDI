@@ -64,3 +64,13 @@ test("team access page is owner-only and moderator is admitted to feed moderatio
   assert.match(teamPage, /action: "deactivate"/);
   assert.match(feedPage, /\["owner", "manager", "moderator"\]/);
 });
+
+test("finance workspace is isolated and read-only", () => {
+  const financePage = readFileSync("admin-app/app/finance/page.tsx", "utf8");
+  const operationsPage = readFileSync("admin-app/app/operations/page.tsx", "utf8");
+  assert.match(financePage, /StaffAuthGate brand="studio" allowedRoles=\{\["owner", "manager", "finance"\]\}/);
+  assert.match(financePage, /from\("payments"\)/);
+  assert.match(financePage, /from\("studio_print_orders"\)/);
+  assert.doesNotMatch(financePage, /\.update\(/);
+  assert.doesNotMatch(operationsPage, /"finance"\]\)\.limit/);
+});
