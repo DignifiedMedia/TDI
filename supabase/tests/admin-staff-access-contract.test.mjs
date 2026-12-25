@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const migration = readFileSync("supabase/migrations/20261225110000_studio_staff_access_roles.sql", "utf8");
+const edgeFunction = readFileSync("supabase/functions/admin-staff-access/index.ts", "utf8");
+const teamPage = readFileSync("admin-app/app/team/page.tsx", "utf8");
+const feedPage = readFileSync("admin-app/app/feed/page.tsx", "utf8");
+
+test("staff roles extend the existing studio role enum without changing TDI roles", () => {
+  assert.match(migration, /add value if not exists 'moderator'/);
+  assert.match(migration, /add value if not exists 'finance'/);
+  assert.match(migration, /'manager','photographer','editor','support_agent','moderator','finance'/);
+});
+
+test("staff membership read access remains RLS-controlled", () => {
+  assert.match(migration, /alter table public\.staff_access_audit enable row level security/);
+  assert.match(migration, /revoke all on table public\.staff_access_audit from public, anon, authenticated/);
+  assert.match(migration, /grant select on public\.staff_memberships to authenticated/);
+  assert.match(migration, /create policy staff_memberships_manager_read[\s\S]*has_studio_staff_role\(array\['owner','manager'\]/);
+  assert.match(migration, /memberships_read_self/);
+});
+
+test("photographers only read bookings assigned to their own user id", () => {
+  assert.match(migration, /has_studio_staff_role\(array\['photographer'\][\s\S]*assigned_photographer_id = auth\.uid\(\) or assigned_photographer = auth\.uid\(\)/);
+});
+
+test("chat and message policies are limited to owner, manager and support agent", () => {
+  const chatRoles = /array\['owner','manager','support_agent'\]/g;
+  assert.ok((migration.match(chatRoles) ?? []).length >= 5);
+  assert.match(migration, /drop policy if exists conversations_staff_read/);
+  assert.match(migration, /drop policy if exists messages_staff_create/);
+});
+
+test("moderator and finance roles receive only their intended policy helpers", () => {
+  assert.match(migration, /is_studio_feed_moderator[\s\S]*array\['owner','manager','moderator'\]/);
+  assert.match(migration, /is_studio_finance_staff[\s\S]*array\['owner','manager','finance'\]/);
+  assert.match(migration, /create policy payments_staff_read[\s\S]*is_studio_finance_staff/);
+  assert.match(migration, /create policy studio_print_orders_staff_update[\s\S]*array\['owner','manager'\]/);
+});
+
+test("role grants and audit records are atomic and owner-only", () => {
+  assert.match(migration, /create or replace function public\.manage_studio_staff_membership/);
+  assert.match(migration, /STUDIO_OWNER_REQUIRED/);
+  assert.match(migration, /OWNER_MEMBERSHIP_PROTECTED/);
+  assert.match(migration, /insert into public\.staff_access_audit/);
+  assert.match(migration, /revoke all on function public\.manage_studio_staff_membership/);
+  assert.match(migration, /grant execute on function public\.manage_studio_staff_membership[\s\S]*to authenticated/);
+});
+
+test("staff access Edge Function authenticates caller and invokes only owner-checked RPC", () => {
+  assert.match(edgeFunction, /userClient\.auth\.getUser\(\)/);
+  assert.match(edgeFunction, /\.eq\("role", "owner"\)/);
+  assert.match(edgeFunction, /inviteUserByEmail/);
+  assert.match(edgeFunction, /userClient\.rpc\("manage_studio_staff_membership"/);
+  assert.doesNotMatch(edgeFunction, /from\("staff_memberships"\)[\s\S]*\.insert\(/);
+  assert.match(edgeFunction, /SUPABASE_SERVICE_ROLE_KEY/);
+});
+
+test("team access page is owner-only and moderator is admitted to feed moderation", () => {
+  assert.match(teamPage, /StaffAuthGate brand="studio" allowedRoles=\{\["owner"\]\}/);
+  assert.match(teamPage, /action: "invite"/);
+  assert.match(teamPage, /action: "change_role"/);
+  assert.match(teamPage, /action: "deactivate"/);
+  assert.match(feedPage, /\["owner", "manager", "moderator"\]/);
+});
