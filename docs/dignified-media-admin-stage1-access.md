@@ -94,3 +94,10 @@ The source-only migration `supabase/migrations/20261225191000_dignified_schedule
 The Dignified Media customer home feed explicitly requests only `brand=studio`, `status=published` and `visibility=public` posts. Its cache version was advanced so old cached records cannot bypass the public-visibility filter, and the feed refreshes approximately once a minute while the screen remains mounted. Customer-side RLS policies remain the server-side access boundary.
 
 The live project currently has no `pg_cron` extension or `cron.job` schedule. This migration is not applied to production, and the earlier staff/customer notification migrations are also still source-controlled only. Scheduled publishing and announcement notifications will become active only after those migrations are validated in a non-production database and then deliberately deployed. No paid Supabase branch is created.
+
+
+## Customer notification tap-through
+
+Tapping a notification card marks it read without blocking navigation and opens the matching customer section: booking reminders and payment updates open bookings, gallery updates open Gallery, messages open Chat, storage and occasion reminders open the account/profile area, and studio news opens the home feed. Legacy generic `/studio` destinations are resolved using the notification type. Server-provided paths are never passed directly to Expo Router.
+
+Push notification payloads now include the notification type and a customer-facing internal destination. Push taps use the same allowlisted resolver and attempt to mark the corresponding inbox record read through the existing authenticated RPC. The inbox remains available from Settings. These changes are source-controlled on this PR; the updated Android build and Edge Function worker must be deployed before they reach installed production apps.
