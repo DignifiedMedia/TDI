@@ -28,15 +28,15 @@ type StaffMembership = {
   created_at: string;
 };
 
-async function listAuthUsers(admin: ReturnType<typeof createClient>): Promise<User[]> {
-  const users: User[] = [];
+async function findAuthUserByEmail(admin: ReturnType<typeof createClient>, email: string): Promise<User | undefined> {
   for (let page = 1; page <= 25; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
-    if (error) throw new Error("Could not load staff account details");
-    users.push(...data.users);
+    if (error) throw new Error("Could not look up the invited account");
+    const found = data.users.find(user => user.email?.toLowerCase() === email);
+    if (found) return found;
     if (data.users.length < 1000) break;
   }
-  return users;
+  return undefined;
 }
 
 function confirmed(user: User | undefined): boolean {
@@ -81,7 +81,7 @@ Deno.serve(async (req: Request) => {
     const action = typeof input?.action === "string" ? input.action : "";
 
     if (action === "list") {
-      const [{ data: memberships, error: membershipError }, { data: audit, error: auditError }, users] =
+      const [{ data: memberships, error: membershipError }, { data: audit, error: auditError }] =
         await Promise.all([
           admin.from("staff_memberships")
             .select("id,user_id,brand,role,can_view_studio_photos,created_at")
@@ -90,21 +90,20 @@ Deno.serve(async (req: Request) => {
           admin.from("staff_access_audit")
             .select("id,actor_user_id,target_user_id,target_email,action,role,details,created_at")
             .order("created_at", { ascending: false })
-            .limit(50),
-          listAuthUsers(admin)
+            .limit(50)
         ]);
 
       if (membershipError || auditError) return reply({ error: "Could not load the studio access register" }, 500);
-      const userById = new Map(users.map(user => [user.id, user]));
-      const members = ((memberships ?? []) as StaffMembership[]).map(member => {
-        const authUser = userById.get(member.user_id);
+      const members = await Promise.all(((memberships ?? []) as StaffMembership[]).map(async member => {
+        const { data, error } = await admin.auth.admin.getUserById(member.user_id);
+        const authUser = error ? undefined : data.user;
         return {
           ...member,
           email: authUser?.email ?? "Email unavailable",
           display_name: String(authUser?.user_metadata?.full_name ?? authUser?.user_metadata?.name ?? authUser?.email ?? "Studio staff"),
           invitation_pending: !confirmed(authUser)
         };
-      });
+      }));
       return reply({ members, audit: audit ?? [] });
     }
 
@@ -114,8 +113,7 @@ Deno.serve(async (req: Request) => {
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply({ error: "Enter a valid staff email address" }, 400);
       if (!allowedRoles.has(role)) return reply({ error: "Choose a supported studio staff role" }, 400);
 
-      const users = await listAuthUsers(admin);
-      let target = users.find(user => user.email?.toLowerCase() === email);
+      let target = await findAuthUserByEmail(admin, email);
       let newlyInvited = false;
 
       if (!target) {
