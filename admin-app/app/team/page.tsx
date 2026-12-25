@@ -191,8 +191,10 @@ export default function TeamPage() {
           <div style={{ color: "#B8C0CE", fontSize: 11, letterSpacing: 2, marginTop: 6 }}>OWNER WORKSPACE · TEAM & ACCESS</div>
         </div>
         <nav style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
-          <a href="/" style={{ color: palette.white, textDecoration: "none" }}>Overview</a>
-          <a href="/operations" style={{ color: palette.white, textDecoration: "none" }}>Studio operations</a>
+          <a href="/" style={{ color: palette.white, textDecoration: "none" }}>Dashboard</a>
+          <a href="/chats" style={{ color: palette.white, textDecoration: "none" }}>Chats</a>
+          <a href="/orders" style={{ color: palette.white, textDecoration: "none" }}>Orders</a>
+          <a href="/finance" style={{ color: palette.white, textDecoration: "none" }}>Finance</a>
           <a href="/settings" style={{ color: palette.gold, textDecoration: "none", fontWeight: 800 }}>Settings</a>
         </nav>
       </header>
