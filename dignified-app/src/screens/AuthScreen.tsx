@@ -76,23 +76,59 @@ export function AuthScreen({ onContinueAsGuest }: { onContinueAsGuest: () => voi
     setMessage(null);
     try {
       const supabase = getSupabaseClient();
+      // This URI must also be listed under Supabase Auth > URL Configuration.
+      // The app.json scheme is "dignified", so release builds return to this app.
       const redirectTo = Linking.createURL("auth/callback");
       const { data, error } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo, skipBrowserRedirect: true }
+        options: {
+          redirectTo,
+          skipBrowserRedirect: true,
+          queryParams: { prompt: "select_account" }
+        }
       });
       if (error) throw error;
-      if (!data.url) throw new Error("Google sign-in URL was not returned.");
+      if (!data.url) throw new Error("Supabase did not return a Google sign-in URL.");
 
       const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
-      if (result.type === "success") {
-        const completed = await completeSupabaseAuthCallback(result.url);
-        if (!completed) throw new Error("Google sign-in did not return a valid session. Check the Supabase redirect URL allow-list.");
-      } else if (result.type === "cancel" || result.type === "dismiss") {
+
+      if (result.type === "cancel") {
         setMessage("Google sign-in was cancelled.");
+        return;
+      }
+      if (result.type === "locked") {
+        setMessage("A Google sign-in window is already open. Finish or close that window first.");
+        return;
+      }
+
+      // iOS normally returns the URL here. Android can return "dismiss" after
+      // its Custom Tab hands the deep link to the app; AuthProvider listens for
+      // that URL and performs the same exchange.
+      if (result.type === "success") {
+        await completeSupabaseAuthCallback(result.url);
+      }
+
+      // Give the deep-link listener time to exchange the PKCE code on Android.
+      // This also verifies that the callback really created a Supabase session.
+      const deadline = Date.now() + 4500;
+      let hasSession = false;
+      while (Date.now() < deadline) {
+        const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        if (sessionData.session) {
+          hasSession = true;
+          break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+
+      if (!hasSession) {
+        throw new Error(
+          "Google returned to the app without creating a session. Check that Google is enabled in Supabase, its OAuth client ID and secret are correct, and dignified://auth/callback is allowed in Supabase Auth redirects."
+        );
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Please try again.");
+      setMessage(error instanceof Error ? error.message : "Google sign-in could not be completed. Please try again.");
     } finally {
       setBusy(false);
     }
