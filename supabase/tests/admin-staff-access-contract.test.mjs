@@ -162,10 +162,11 @@ test("customer inbox marks messages through the existing authenticated RPC", () 
   assert.match(settingsScreen, /onOpenNotifications\?\.\(\)/);
 });
 
-test("notification settings and push-tap navigation open the customer inbox route", () => {
+test("notification settings opens the inbox while push taps route to a customer destination", () => {
   const root = readFileSync("dignified-app/app/index.tsx", "utf8");
-  assert.match(root, /router\.push\("\/notifications"\)/);
-  assert.match(rootLayout, /router\.push\("\/notifications"\)/);
+  assert.match(root, /router\\.push\\("\\/notifications"\\)/);
+  assert.match(rootLayout, /resolveNotificationDestination/);
+  assert.match(rootLayout, /router\\.replace/);
   assert.match(notificationRoute, /Sign in to view notifications/);
 });
 
@@ -192,4 +193,28 @@ test("customer feed only caches public published posts and refreshes while open"
   assert.ok(customerHomeFeed.includes("dignified-media-public-feed-v2"));
   assert.ok(customerHomeFeed.includes('post.status === "published" && post.visibility === "public"'));
   assert.ok(customerHomeFeed.includes("setInterval(() => { void load(); }, 60_000)"));
+});
+
+
+const notificationNavigation = readFileSync("dignified-app/src/notifications/navigation.ts", "utf8");
+const customerRetentionWorker = readFileSync("supabase/functions/customer-retention-worker/index.ts", "utf8");
+
+test("customer notification cards open the matching in-app section", () => {
+  const root = readFileSync("dignified-app/app/index.tsx", "utf8");
+  assert.match(notificationScreen, /onOpenDestination\\(resolveNotificationDestination/);
+  assert.match(notificationScreen, /notificationDestinationLabel/);
+  assert.match(notificationRoute, /onOpenDestination=\\{openDestination\\}/);
+  assert.match(root, /initialDestination/);
+  assert.match(root, /setBooking\\(true\\)/);
+  assert.match(root, /destinationTab\\[initialDestination\\]/);
+  assert.ok(notificationNavigation.includes('path === "/gallery"'));
+  assert.ok(notificationNavigation.includes('path === "/chat"'));
+  assert.ok(notificationNavigation.includes('type.startsWith("storage_") return "profile"'));
+  assert.ok(notificationNavigation.includes('type.startsWith("booking") return "booking"'));
+});
+
+test("push payloads include notification type and specific customer destinations", () => {
+  assert.match(customerRetentionWorker, /notification_type: notification\\.notification_type/);
+  assert.ok(customerRetentionWorker.includes('action_path: "/booking"'));
+  assert.ok(customerRetentionWorker.includes('action_path: "/profile"'));
 });
