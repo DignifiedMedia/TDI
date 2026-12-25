@@ -1,4 +1,4 @@
-import { createClient, type User } from "https://esm.sh/@supabase/supabase-js@2.49.1";
+import { createClient, type SupabaseClient, type User } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -28,7 +28,7 @@ type StaffMembership = {
   created_at: string;
 };
 
-async function findAuthUserByEmail(admin: ReturnType<typeof createClient>, email: string): Promise<User | undefined> {
+async function findAuthUserByEmail(admin: SupabaseClient<any, "public", any>, email: string): Promise<User | undefined> {
   for (let page = 1; page <= 25; page += 1) {
     const { data, error } = await admin.auth.admin.listUsers({ page, perPage: 1000 });
     if (error) throw new Error("Could not look up the invited account");
