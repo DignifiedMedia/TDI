@@ -3,7 +3,7 @@
     "name": "Dignified Media",
     "slug": "dignified-media",
     "scheme": "dignified",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "plugins": [
@@ -19,7 +19,7 @@
     ],
     "android": {
       "package": "com.dignifiedmedia.client",
-      "versionCode": 102,
+      "versionCode": 103,
       "permissions": [
         "android.permission.REQUEST_INSTALL_PACKAGES"
       ]
