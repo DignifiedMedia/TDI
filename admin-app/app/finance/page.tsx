@@ -95,8 +95,8 @@ export default function FinancePage() {
           <div style={{ color: "#B8C0CE", fontSize: 11, letterSpacing: 2, marginTop: 6 }}>FINANCE · READ-ONLY WORKSPACE</div>
         </div>
         <nav style={{ display: "flex", gap: 16, fontSize: 13 }}>
-          <a href="/" style={{ color: "#FFFFFF", textDecoration: "none" }}>Overview</a>
-          <a href="/operations" style={{ color: "#FFFFFF", textDecoration: "none" }}>Operations</a>
+          <a href="/" style={{ color: "#FFFFFF", textDecoration: "none" }}>Dashboard</a>
+          <a href="/finance" style={{ color: "#D7B66D", textDecoration: "none", fontWeight: 800 }}>Finance</a>
         </nav>
       </header>
 
