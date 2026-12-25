@@ -81,3 +81,19 @@ test("support staff can read chats and bookings but cannot change booking state"
   assert.match(bookingUpdate[0], /array\['owner','manager'\]/);
   assert.doesNotMatch(bookingUpdate[0], /support_agent|photographer|editor|finance/);
 });
+
+test("the admin has distinct chats, orders and owner dashboard routes", () => {
+  const workspace = readFileSync("admin-app/app/components/OperationsWorkspace.tsx", "utf8");
+  const chatsRoute = readFileSync("admin-app/app/chats/page.tsx", "utf8");
+  const ordersRoute = readFileSync("admin-app/app/orders/page.tsx", "utf8");
+  const dashboard = readFileSync("admin-app/app/page.tsx", "utf8");
+  assert.match(chatsRoute, /OperationsWorkspace view="chats"/);
+  assert.match(ordersRoute, /OperationsWorkspace view="orders"/);
+  assert.match(workspace, /view === "chats" \? \["owner", "manager", "support_agent"\]/);
+  assert.match(workspace, /if \(view === "chats"\)[\s\S]*?setChecked\(true\);\s*return;/);
+  assert.match(workspace, /view !== "orders" && <section[^>]*id="customer-support"/);
+  assert.match(workspace, /view !== "chats" && <>/);
+  assert.match(dashboard, /StaffAuthGate brand="studio" allowedRoles=\{roles\}/);
+  assert.match(dashboard, /Upcoming bookings/);
+  assert.match(dashboard, /Human handoffs/);
+});
