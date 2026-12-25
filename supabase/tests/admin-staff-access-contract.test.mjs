@@ -210,8 +210,8 @@ test("customer notification cards open the matching in-app section", () => {
   assert.ok(root.includes("destinationTab[initialDestination]"));
   assert.ok(notificationNavigation.includes('path === "/gallery"'));
   assert.ok(notificationNavigation.includes('path === "/chat"'));
-  assert.ok(notificationNavigation.includes('type.startsWith("storage_") return "profile"'));
-  assert.ok(notificationNavigation.includes('type.startsWith("booking") return "booking"'));
+  assert.ok(notificationNavigation.includes('type.startsWith("storage_")) return "profile"'));
+  assert.ok(notificationNavigation.includes('type.startsWith("booking")) return "booking"'));
 });
 
 test("push payloads include notification type and specific customer destinations", () => {
