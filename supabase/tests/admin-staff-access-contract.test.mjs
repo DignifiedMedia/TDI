@@ -164,10 +164,11 @@ test("customer inbox marks messages through the existing authenticated RPC", () 
 
 test("notification settings opens the inbox while push taps route to a customer destination", () => {
   const root = readFileSync("dignified-app/app/index.tsx", "utf8");
-  assert.match(root, /router\\.push\\("\\/notifications"\\)/);
-  assert.match(rootLayout, /resolveNotificationDestination/);
-  assert.match(rootLayout, /router\\.replace/);
-  assert.match(notificationRoute, /Sign in to view notifications/);
+  assert.ok(root.includes('router.push("/notifications")'));
+  assert.ok(rootLayout.includes("resolveNotificationDestination"));
+  assert.ok(rootLayout.includes("router.replace"));
+  assert.ok(notificationRoute.includes("Sign in to view notifications"));
+});
 });
 
 
@@ -201,12 +202,12 @@ const customerRetentionWorker = readFileSync("supabase/functions/customer-retent
 
 test("customer notification cards open the matching in-app section", () => {
   const root = readFileSync("dignified-app/app/index.tsx", "utf8");
-  assert.match(notificationScreen, /onOpenDestination\\(resolveNotificationDestination/);
-  assert.match(notificationScreen, /notificationDestinationLabel/);
-  assert.match(notificationRoute, /onOpenDestination=\\{openDestination\\}/);
-  assert.match(root, /initialDestination/);
-  assert.match(root, /setBooking\\(true\\)/);
-  assert.match(root, /destinationTab\\[initialDestination\\]/);
+  assert.ok(notificationScreen.includes("onOpenDestination(resolveNotificationDestination"));
+  assert.ok(notificationScreen.includes("notificationDestinationLabel"));
+  assert.ok(notificationRoute.includes("onOpenDestination={openDestination}"));
+  assert.ok(root.includes("initialDestination"));
+  assert.ok(root.includes("setBooking(true)"));
+  assert.ok(root.includes("destinationTab[initialDestination]"));
   assert.ok(notificationNavigation.includes('path === "/gallery"'));
   assert.ok(notificationNavigation.includes('path === "/chat"'));
   assert.ok(notificationNavigation.includes('type.startsWith("storage_") return "profile"'));
@@ -214,7 +215,7 @@ test("customer notification cards open the matching in-app section", () => {
 });
 
 test("push payloads include notification type and specific customer destinations", () => {
-  assert.match(customerRetentionWorker, /notification_type: notification\\.notification_type/);
+  assert.ok(customerRetentionWorker.includes("notification_type: notification.notification_type"));
   assert.ok(customerRetentionWorker.includes('action_path: "/booking"'));
   assert.ok(customerRetentionWorker.includes('action_path: "/profile"'));
 });
