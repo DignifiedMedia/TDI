@@ -297,6 +297,12 @@ $function$;
 revoke all on function public.manage_studio_staff_membership(text,uuid,text,text) from public, anon;
 grant execute on function public.manage_studio_staff_membership(text,uuid,text,text) to authenticated;
 
+-- Preserve each employee's ability to verify their own studio membership.
+drop policy if exists memberships_read_self on public.staff_memberships;
+create policy memberships_read_self on public.staff_memberships
+for select to authenticated
+using (user_id = auth.uid());
+
 -- Owner and super-admin/manager can view studio memberships to make assignments.
 -- Ordinary staff retain the self-only membership policy.
 drop policy if exists staff_memberships_manager_read on public.staff_memberships;
