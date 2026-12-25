@@ -32,6 +32,12 @@ const groups: { title: string; rows: Row[] }[] = [
     {name:"Auto-play videos",desc:"Play videos automatically when available"},
     {name:"Download preferences",desc:"Prefer Wi-Fi for automatic downloads"}
   ]},
+  { title: "LEARNING & TDI", rows: [
+    {name:"Course announcements",desc:"Updates from The Dignified Institute"},
+    {name:"Lesson reminders",desc:"Alerts for new lessons and learning activities"},
+    {name:"Enrollment and progress updates",desc:"Changes to your enrolments and learning progress"},
+    {name:"Course completion updates",desc:"When you complete an Institute course"}
+  ]},
   { title: "NOTIFICATIONS", rows: [
     {name:"New messages",desc:"Messages and conversation requests"},
     {name:"Push notifications",desc:"Receive alerts on this device when the app is closed"},
@@ -83,6 +89,7 @@ const defaults: Preferences = {
   "Appearance and theme":"light", "Reduce motion":false, "Larger text":false, "High contrast":false, "Content preferences":true,
   "Auto-play videos":false, "Download preferences":"wifi",
   "New messages":true,"Push notifications":false,"Comments and replies":true,"Likes and reactions":true,"Mentions":true,
+  "Course announcements":true,"Lesson reminders":true,"Enrollment and progress updates":true,"Course completion updates":true,
   "Booking updates":true,"Gallery uploads":true,"Storage renewal reminders":true,"Occasion reminders":false,"Payment updates":true,
   "Promotions and announcements":false,"New posts and media":true,"Account and security alerts":true,
   "Important service updates":true,"Quiet hours enabled":false,"Profile visibility":"private",
@@ -112,7 +119,7 @@ export function SettingsScreen({ onBack }: Props) {
         let serverNotifications: Preferences = {};
         if(user) {
           const {data}=await getSupabaseClient().from("studio_notification_preferences")
-            .select("message_updates,payment_updates,push_enabled,booking_reminders,gallery_updates,storage_renewal_reminders,occasion_reminders,marketing_messages")
+            .select("message_updates,payment_updates,push_enabled,booking_reminders,gallery_updates,storage_renewal_reminders,occasion_reminders,marketing_messages,course_announcements,lesson_reminders,enrollment_progress_updates,course_completion_updates")
             .eq("user_id",user.id).maybeSingle();
           if(data) serverNotifications = {
             "New messages":data.message_updates,
@@ -122,7 +129,11 @@ export function SettingsScreen({ onBack }: Props) {
             "Gallery uploads":data.gallery_updates,
             "Storage renewal reminders":data.storage_renewal_reminders,
             "Occasion reminders":data.occasion_reminders,
-            "Promotions and announcements":data.marketing_messages
+            "Promotions and announcements":data.marketing_messages,
+            "Course announcements":data.course_announcements,
+            "Lesson reminders":data.lesson_reminders,
+            "Enrollment and progress updates":data.enrollment_progress_updates,
+            "Course completion updates":data.course_completion_updates
           };
         }
         if(active) setPrefs({...defaults,...localPrefs,...(remote&&typeof remote==="object"?remote:{}),...serverNotifications});
@@ -154,7 +165,11 @@ export function SettingsScreen({ onBack }: Props) {
           "Gallery uploads":nextPrefs["Gallery uploads"]===true,
           "Storage renewal reminders":nextPrefs["Storage renewal reminders"]===true,
           "Occasion reminders":nextPrefs["Occasion reminders"]===true,
-          "Promotions and announcements":nextPrefs["Promotions and announcements"]===true
+          "Promotions and announcements":nextPrefs["Promotions and announcements"]===true,
+          "Course announcements":nextPrefs["Course announcements"]===true,
+          "Lesson reminders":nextPrefs["Lesson reminders"]===true,
+          "Enrollment and progress updates":nextPrefs["Enrollment and progress updates"]===true,
+          "Course completion updates":nextPrefs["Course completion updates"]===true
         };
         if(Object.prototype.hasOwnProperty.call(notificationFields,key)) {
           const {error:preferenceError}=await supabase.from("studio_notification_preferences").upsert({
@@ -166,7 +181,11 @@ export function SettingsScreen({ onBack }: Props) {
             gallery_updates:notificationFields["Gallery uploads"],
             storage_renewal_reminders:notificationFields["Storage renewal reminders"],
             occasion_reminders:notificationFields["Occasion reminders"],
-            marketing_messages:notificationFields["Promotions and announcements"]
+            marketing_messages:notificationFields["Promotions and announcements"],
+            course_announcements:notificationFields["Course announcements"],
+            lesson_reminders:notificationFields["Lesson reminders"],
+            enrollment_progress_updates:notificationFields["Enrollment and progress updates"],
+            course_completion_updates:notificationFields["Course completion updates"]
           },{onConflict:"user_id"});
           if(preferenceError) throw preferenceError;
           if(key==="Push notifications") {
