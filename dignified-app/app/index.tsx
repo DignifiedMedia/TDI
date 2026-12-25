@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { ActivityIndicator, SafeAreaView, Pressable, StyleSheet, Text, View } from "react-native";
 import { theme } from "@dignified/shared/theme";
 import { BrandLogo } from "../src/components/BrandLogo";
@@ -8,13 +8,14 @@ import { AuthScreen } from "../src/screens/AuthScreen";
 import { SettingsScreen } from "../src/screens/SettingsScreen";
 import { HomeFeedScreen } from "../src/screens/HomeFeedScreen";
 import { StudioExperienceScreen } from "../src/screens/StudioExperienceScreen";
+import { parseNotificationDestination, type NotificationDestination } from "../src/notifications/navigation";
 
 type Tab = "Home" | "Gallery" | "Chat" | "Profile";
 const C = { ...theme.colors, navy: "#22283E", gold: "#F5C65C" };
 
 function Home({ onBook, onSignIn }: { onBook: () => void; onSignIn: () => void }) { return <HomeFeedScreen onBook={onBook} onSignIn={onSignIn} />; }
 
-function HomeIndex({ isAuthenticated, onRequireAuth }: { isAuthenticated: boolean; onRequireAuth: () => void }) {
+function HomeIndex({ isAuthenticated, onRequireAuth, initialDestination, notificationEvent }: { isAuthenticated: boolean; onRequireAuth: () => void; initialDestination: NotificationDestination | null; notificationEvent: string }) {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("Home");
   const [booking, setBooking] = useState(false);
@@ -26,6 +27,22 @@ function HomeIndex({ isAuthenticated, onRequireAuth }: { isAuthenticated: boolea
       setSettings(false);
     }
   }, [isAuthenticated]);
+  useEffect(() => {
+    if (!initialDestination || (!isAuthenticated && initialDestination !== "home")) return;
+    setSettings(false);
+    if (initialDestination === "booking") {
+      setBooking(true);
+      return;
+    }
+    setBooking(false);
+    const destinationTab: Record<Exclude<NotificationDestination, "booking">, Tab> = {
+      home: "Home",
+      gallery: "Gallery",
+      chat: "Chat",
+      profile: "Profile"
+    };
+    setTab(destinationTab[initialDestination]);
+  }, [initialDestination, notificationEvent, isAuthenticated]);
   const openBooking = () => { if (!isAuthenticated) { onRequireAuth(); return; } setBooking(true); };
   const openTab = (nextTab: Tab) => { if (!isAuthenticated && nextTab !== "Home") { onRequireAuth(); return; } setTab(nextTab); };
   const screen = settings
@@ -51,10 +68,13 @@ const s=StyleSheet.create({
 });
 
 export default function Index() {
+  const params = useLocalSearchParams();
+  const initialDestination = parseNotificationDestination(params.destination);
+  const notificationEvent = typeof params.notificationEvent === "string" ? params.notificationEvent : "";
   const { user, loading } = useAuth();
   const [authOpen, setAuthOpen] = useState(true);
   if (loading) return <SafeAreaView style={s.page}><View style={{flex:1,alignItems:"center",justifyContent:"center",gap:16}}><BrandLogo size={148} accessibilityLabel="Dignified Media loading" /><ActivityIndicator color={C.gold} size="large" /><Text style={{color:C.navy,fontSize:10,fontWeight:"900",letterSpacing:2}}>DIGNIFIED MEDIA</Text></View></SafeAreaView>;
   // Guests may browse the public studio feed, but private areas and actions open sign-in.
   if (!user && authOpen) return <AuthScreen onContinueAsGuest={() => setAuthOpen(false)} />;
-  return <HomeIndex isAuthenticated={!!user} onRequireAuth={() => setAuthOpen(true)} />;
+  return <HomeIndex isAuthenticated={!!user} onRequireAuth={() => setAuthOpen(true)} initialDestination={initialDestination} notificationEvent={notificationEvent} />;
 }
