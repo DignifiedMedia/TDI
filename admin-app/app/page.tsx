@@ -20,6 +20,7 @@ export default function Home() {
         <p style={{ marginTop: 48 }}>Overview</p>
         <a href="/operations" style={{ display: "block", marginTop: 12, color: "#D7B66D", textDecoration: "none", fontWeight: 700 }}>Chats & orders →</a>
         <a href="/feed" style={{ display: "block", marginTop: 12, color: "#D7B66D", textDecoration: "none", fontWeight: 700 }}>Feed & publishing →</a>
+        <a href="/finance" style={{ display: "block", marginTop: 12, color: "#D7B66D", textDecoration: "none", fontWeight: 700 }}>Finance →</a>
         <a href="/team" style={{ display: "block", marginTop: 12, color: "#D7B66D", textDecoration: "none", fontWeight: 700 }}>Team & access →</a>
         <a href="/settings" style={{ display: "block", marginTop: 18, color: "#D7B66D", textDecoration: "none", fontWeight: 700 }}>Settings →</a>
       </aside>
