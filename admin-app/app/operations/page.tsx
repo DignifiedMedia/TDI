@@ -223,7 +223,7 @@ export default function OperationsPage() {
   };
 
   const updateBooking = async (id: string, status: string) => {
-    if (!supabase) return;
+    if (!supabase || !["owner","manager"].includes(staffRole)) return;
     setBusy(true);
     const { error } = await supabase.from("bookings").update({ status }).eq("id", id).eq("brand", "studio");
     setBusy(false);
@@ -746,7 +746,7 @@ export default function OperationsPage() {
             <option value="">Unassigned</option>{photographers.map(person => <option key={person.user_id} value={person.user_id}>{person.user_id} · {person.role}</option>)}
           </select>
         </div>
-        <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
+        <select style={field} value={item.status} onChange={event => void updateBooking(item.id,event.target.value)} disabled={busy || !["owner","manager"].includes(staffRole)}>{bookingStatuses.map(status => <option key={status} value={status}>{status}</option>)}</select>
       </article>) : <p>No studio booking requests found.</p>}</section>
       <section id="event-galleries" style={card}>
         <h2>QR event galleries & guest uploads</h2>
