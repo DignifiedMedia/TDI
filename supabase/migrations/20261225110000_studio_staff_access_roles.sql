@@ -114,11 +114,11 @@ create policy bookings_staff_update on public.bookings
 for update to authenticated
 using (
   brand = 'studio'
-  and public.has_studio_staff_role(array['owner','manager','support_agent']::text[])
+  and public.has_studio_staff_role(array['owner','manager']::text[])
 )
 with check (
   brand = 'studio'
-  and public.has_studio_staff_role(array['owner','manager','support_agent']::text[])
+  and public.has_studio_staff_role(array['owner','manager']::text[])
 );
 
 -- Customer messaging is restricted to owner, manager and support agents.
