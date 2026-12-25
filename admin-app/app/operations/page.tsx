@@ -97,7 +97,7 @@ export default function OperationsPage() {
     setChecked(false);
     const { data: memberships, error: membershipError } = await supabase.from("staff_memberships")
       .select("id,role").eq("user_id", user.id).eq("brand", "studio")
-      .in("role", ["owner", "manager", "photographer", "editor", "support_agent"]).limit(10);
+      .in("role", ["owner", "manager", "photographer", "editor", "support_agent", "finance"]).limit(10);
     const membership = (memberships || []).find(item => item.role === "owner")
       || (memberships || []).find(item => item.role === "manager")
       || (memberships || [])[0];
