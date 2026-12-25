@@ -29,7 +29,7 @@ export function resolveNotificationDestination(
   const type = typeof notificationType === "string" ? notificationType.trim().toLowerCase() : "";
 
   // Exact, internal paths only. Unknown URLs and paths are never opened directly.
-  if (path === "/" || path === "/home" || path === "/feed") return "home";
+  if (path === "/home" || path === "/feed") return "home";
   if (path === "/gallery" || path === "/galleries") return "gallery";
   if (path === "/chat" || path === "/chats" || path === "/support") return "chat";
   if (path === "/booking" || path === "/bookings") return "booking";
@@ -45,6 +45,7 @@ export function resolveNotificationDestination(
   if (type === "studio_news") return "home";
   if (type.startsWith("course_") || type === "lesson_reminder" || type === "enrollment_update") return "profile";
 
+  if (path === "/") return "home";
   if (path === "/studio") return "booking";
   return "home";
 }
