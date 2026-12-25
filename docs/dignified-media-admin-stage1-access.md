@@ -16,7 +16,7 @@ The admin remains a separate staff workspace. Customer accounts are not deleted 
 | Photographer | `photographer` | Only bookings assigned to that photographer; studio-photo access flag enabled |
 | Photo Editor | `editor` | Gallery correction work and studio-photo access flag enabled |
 | Feed Moderator | `moderator` | Feed publishing and moderation |
-| Finance | `finance` | Read-only access to payment and print-order records |
+| Finance | `finance` | Dedicated read-only finance page for payment and print-order records |
 
 Finance cannot change payment status. Provider payment verification remains server-side. Print-order updates remain restricted to owner and manager.
 
