@@ -9,7 +9,7 @@ type StaffRole = "manager" | "photographer" | "editor" | "support_agent" | "mode
 type TeamMember = {
   id: string;
   user_id: string;
-  role: StaffRole;
+  role: StaffRole | "owner";
   email: string;
   display_name: string;
   can_view_studio_photos: boolean;
