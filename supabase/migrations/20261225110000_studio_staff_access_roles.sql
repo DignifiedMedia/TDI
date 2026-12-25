@@ -306,3 +306,16 @@ using (
   brand = 'studio'
   and public.has_studio_staff_role(array['owner','manager']::text[])
 );
+
+-- Table privileges are separate from RLS. Grant only the operations the
+-- existing row policies are designed to constrain.
+grant select on public.staff_memberships to authenticated;
+
+grant select on public.payments to authenticated;
+
+grant update on public.studio_print_orders to authenticated;
+
+grant select, insert, update, delete on public.feed_posts to authenticated;
+grant select, insert, update, delete on public.feed_media to authenticated;
+grant select, insert, update on public.feed_submissions to authenticated;
+grant select, insert, update on public.feed_reports to authenticated;
