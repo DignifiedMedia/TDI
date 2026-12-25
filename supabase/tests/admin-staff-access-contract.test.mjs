@@ -74,3 +74,10 @@ test("finance workspace is isolated and read-only", () => {
   assert.doesNotMatch(financePage, /\.update\(/);
   assert.doesNotMatch(operationsPage, /"finance"\]\)\.limit/);
 });
+
+test("support staff can read chats and bookings but cannot change booking state", () => {
+  const bookingUpdate = migration.match(/create policy bookings_staff_update[\s\S]*?;\n/);
+  assert.ok(bookingUpdate);
+  assert.match(bookingUpdate[0], /array\['owner','manager'\]/);
+  assert.doesNotMatch(bookingUpdate[0], /support_agent|photographer|editor|finance/);
+});
